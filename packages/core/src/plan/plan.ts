@@ -63,7 +63,7 @@ export function experimentOverride(state: FlagState, s: ExperimentSnapshot): num
   return matches.length === 1 ? matches[0]!.segment.id : null;
 }
 
-/** Applies the plan's writes to `before`: environment default → winner; experiment override → winner (unless already completed). */
+/** Applies the plan's writes to `before`: environment default → winner; experiment override → winner. */
 export function predictAfter(
   before: FlagState,
   s: ExperimentSnapshot,
@@ -72,12 +72,11 @@ export function predictAfter(
 ): FlagState {
   const winner = s.variants.find((v) => v.key === winnerKey)!;
   const variants = flagBody(s, winner).environment_default.variants;
-  const rolloutRuns = s.experiment.status !== 'completed';
   return {
     ...before,
     environment_default: { ...before.environment_default, enabled: true, variants },
     segment_overrides: before.segment_overrides.map((o) =>
-      rolloutRuns && o.segment.id === segmentId ? { ...o, enabled: true, variants } : o,
+      o.segment.id === segmentId ? { ...o, enabled: true, variants } : o,
     ),
   };
 }

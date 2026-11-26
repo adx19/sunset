@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  AlreadyCompletedError,
   BRAND,
   DEFAULT_PROJECT_CONFIG as C,
   FlagsmithClient,
@@ -191,12 +192,17 @@ describe('close plan: SHIP', () => {
     expect(loadPlan('sunset-test', cwd)).toEqual(p);
   });
 
-  it('already completed → rollout and complete skipped, flag change kept, override left alone', () => {
-    const done = plan(clean({ status: 'completed' }));
-    expect(done.steps.filter((x) => x.skip).map((x) => x.n)).toEqual([2, 3]);
-    expect(done.steps[3]!.skip).toBeNull();
-    expect(done.after.environment_default.variants[0]).toEqual({ id: 2, weight: 100 });
-    expect(done.after.segment_overrides).toEqual(BEFORE.segment_overrides);
+  it('already completed → no plan (no rescue), outline says why', () => {
+    const done = clean({ status: 'completed' });
+    expect(() => plan(done)).toThrow(AlreadyCompletedError);
+    expect(() => closeSteps(done, assess(done, C))).toThrow(/can't be changed through the API/);
+    expect(closeOutline(done, assess(done, C))).toEqual([
+      expect.stringMatching(/^nothing: the experiment is already completed/),
+    ]);
+  });
+
+  it('no step is ever skipped', () => {
+    expect(p.steps.every((x) => x.skip === null)).toBe(true);
   });
 });
 

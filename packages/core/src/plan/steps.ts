@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BRAND } from '../brand.js';
 import type { ExperimentSnapshot, SnapshotVariant } from '../snapshot/snapshot.js';
 import type { VariantValue } from '../flagsmith/schemas.js';
 import type { Verdict } from '../verdict/verdict.js';
@@ -26,7 +27,7 @@ export const planStepSchema = z.object({
   description: z.string(),
   request: apiRequestSchema.nullable(),
   expectedEffect: z.string(),
-  /** Set when the step is skipped (e.g. experiment already completed). */
+  /** Reason a step is skipped; currently always null (an already completed experiment gets no plan). */
   skip: z.string().nullable(),
 });
 export type StepStage = z.infer<typeof stepStageSchema>;
@@ -55,6 +56,20 @@ export class PlanError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'PlanError';
+  }
+}
+
+/**
+ * The experiment is already completed: `rollout` is rejected after `complete`, and the public flag
+ * API can't touch the experiment's system-segment override. So close makes no plan and changes
+ * nothing; the CLI shows the current state and the manual fix (`completedReport`).
+ */
+export class AlreadyCompletedError extends PlanError {
+  constructor(readonly experimentName: string) {
+    super(
+      `experiment "${experimentName}" is already completed: its segment override can't be changed through the API, so ${BRAND.cli} close changes nothing`,
+    );
+    this.name = 'AlreadyCompletedError';
   }
 }
 
@@ -104,8 +119,8 @@ export function flagBody(s: ExperimentSnapshot, winner: SnapshotVariant) {
 }
 
 /**
- * Steps for SHIP / KEEP_CONTROL; [] for KEEP_RUNNING / INVESTIGATE (memo only). With an already
- * completed experiment, rollout and complete are marked skipped (the flag change still rescues it).
+ * Steps for SHIP / KEEP_CONTROL; [] for KEEP_RUNNING / INVESTIGATE (memo only). An already completed
+ * experiment → AlreadyCompletedError (no rescue: its override can't be changed through the API).
  */
 export function closeSteps(
   s: ExperimentSnapshot,
@@ -120,10 +135,7 @@ export function closeSteps(
   const w = winner.display;
   const val = fmtValue(winner.value);
   const losers = v.losers.map((l) => displayOf(s, l.key)).join(', ');
-  const done =
-    s.experiment.status === 'completed'
-      ? 'experiment already completed (rollout is rejected after complete); only the flag change is needed'
-      : null;
+  if (s.experiment.status === 'completed') throw new AlreadyCompletedError(s.experiment.name);
 
   const steps: Omit<PlanStep, 'n'>[] = [
     {
@@ -142,7 +154,7 @@ export function closeSteps(
       description: `Send every identity in the experiment (control cohort too) to ${w}`,
       request: { method: 'PATCH', path: paths.rollout, body: rolloutBody(s, winner) },
       expectedEffect: `experiment cohort: ${w} 100%, every other variant 0%`,
-      skip: done,
+      skip: null,
     },
     {
       stage: 'flagsmith',
@@ -152,7 +164,7 @@ export function closeSteps(
       request: { method: 'POST', path: paths.complete },
       expectedEffect:
         'status → completed; its segment override stays live with the 100% split from the previous step',
-      skip: done,
+      skip: null,
     },
     {
       stage: 'flagsmith',
@@ -196,6 +208,10 @@ export function closeSteps(
 
 /** The numbered outline shown by `assess` and the memo, built from `closeSteps`. */
 export function closeOutline(s: ExperimentSnapshot, v: Verdict): string[] {
+  if (s.experiment.status === 'completed' && (v.kind === 'SHIP' || v.kind === 'KEEP_CONTROL'))
+    return [
+      `nothing: the experiment is already completed, so its segment override can't be changed through the API. ${BRAND.cli} close shows the manual fix.`,
+    ];
   const steps = closeSteps(s, v);
   if (!steps.length)
     return v.kind === 'KEEP_RUNNING'
