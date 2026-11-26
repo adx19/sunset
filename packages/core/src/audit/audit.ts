@@ -18,6 +18,10 @@ export const auditActionSchema = z.enum([
   'update-flag',
   'verify',
   'abort',
+  /** Phase 4: codemod + verify gate on the cleanup branch. */
+  'cleanup',
+  'pull-request',
+  'archive',
 ]);
 export type AuditAction = z.infer<typeof auditActionSchema>;
 
