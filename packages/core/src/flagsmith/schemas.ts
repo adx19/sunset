@@ -100,6 +100,44 @@ export const featureSchema = z
   .loose();
 export const featureListSchema = page(featureSchema);
 
+export const warehouseConnectionSchema = z
+  .object({
+    id: z.number(),
+    warehouse_type: z.string(),
+    status: z.string(),
+    status_detail: z.string().nullable(),
+    name: z.string(),
+    total_events_received: z.number().optional(),
+    last_event_received_at: z.string().nullable().optional(),
+  })
+  .loose();
+export const warehouseConnectionListSchema = z.array(warehouseConnectionSchema);
+
+// Provisional (from the v2.294 source dataclasses, A3): confirmed against fixtures in task 5.
+const variantStatsSchema = z.object({ n: z.number(), sum: z.number() }).loose();
+const inferenceSchema = z
+  .object({
+    lift: z.number(),
+    ci_low: z.number(),
+    ci_high: z.number(),
+    chance_to_win: z.number(),
+  })
+  .loose();
+export const metricResultSchema = z
+  .object({
+    metric_id: z.number(),
+    variants: z.record(z.string(), variantStatsSchema),
+    inference: z.record(z.string(), inferenceSchema.nullable()),
+  })
+  .loose();
+export const resultsSummarySchema = z
+  .object({ srm_p_value: z.number().nullable(), metrics: z.array(metricResultSchema) })
+  .loose();
+/** Inner object of `results/` once computed: `{as_of, payload: ResultsSummary, is_final, ...}`. */
+export const resultsComputationSchema = z
+  .object({ as_of: z.string().nullable().optional(), payload: resultsSummarySchema.nullable() })
+  .loose();
+
 /** `{"results": null}` until computed. */
 export const resultsResponseSchema = z.object({ results: z.unknown().nullable() }).loose();
 /** `{"exposures": null}` until computed. */
@@ -113,6 +151,9 @@ export type Metric = z.infer<typeof metricSchema>;
 export type Feature = z.infer<typeof featureSchema>;
 export type ResultsResponse = z.infer<typeof resultsResponseSchema>;
 export type ExposuresResponse = z.infer<typeof exposuresResponseSchema>;
+export type WarehouseConnection = z.infer<typeof warehouseConnectionSchema>;
+export type ResultsSummary = z.infer<typeof resultsSummarySchema>;
+export type MetricResult = z.infer<typeof metricResultSchema>;
 
 export type VariantValue = string | number | boolean | null;
 

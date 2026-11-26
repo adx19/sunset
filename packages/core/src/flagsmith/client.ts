@@ -8,11 +8,13 @@ import {
   featureSchema,
   metricListSchema,
   resultsResponseSchema,
+  warehouseConnectionListSchema,
   type Experiment,
   type ExposuresResponse,
   type Feature,
   type Metric,
   type ResultsResponse,
+  type WarehouseConnection,
 } from './schemas.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -264,6 +266,11 @@ export class FlagsmithClient {
 
   getFeature(id: number): Promise<Feature> {
     return this.call(featureSchema, 'GET', `${this.project}/features/${id}/`);
+  }
+
+  /** Not paginated: a plain array. `status: "connected"` when events can be read. */
+  listWarehouseConnections(): Promise<WarehouseConnection[]> {
+    return this.call(warehouseConnectionListSchema, 'GET', `${this.env}/warehouse-connections/`);
   }
 
   listFeatures(): Promise<Feature[]> {
