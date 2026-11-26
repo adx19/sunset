@@ -1,7 +1,8 @@
 import { diffLines } from 'diff';
 import { Node, SyntaxKind, type Project, type SourceFile } from 'ts-morph';
-import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
+import { basename, extname, isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { evaluate, isKnown, transparentParent, type Known, type Static } from './evaluate.js';
+import { commentTerms, commentsToReview } from './comments.js';
 import { lineOf, snippetOf, type Rule, type RuleContext } from './edit.js';
 import { detectStyle, formatText } from './format.js';
 import { bindingCleanup } from './rules/binding-cleanup.js';
@@ -216,6 +217,23 @@ export async function applyCodemod(
   }
   changes.sort((a, b) => a.path.localeCompare(b.path));
 
+  const terms = commentTerms({
+    winner: {
+      key: known.winnerKey,
+      value: known.winnerValue,
+      ...(input.keyToName?.[known.winnerKey] && { name: input.keyToName[known.winnerKey] }),
+    },
+    losers: Object.entries(input.keyToValue)
+      .filter(([k]) => k !== known.winnerKey)
+      .map(([key, value]) => ({
+        key,
+        value,
+        ...(input.keyToName?.[key] && { name: input.keyToName[key] }),
+      })),
+    deletedNames: [...deleted.values()].map((p) => basename(p, extname(p))),
+  });
+  const staleComments = commentsToReview(files(), terms, rel);
+
   let linesAdded = 0;
   let linesRemoved = 0;
   for (const c of changes) {
@@ -236,6 +254,7 @@ export async function applyCodemod(
     linesRemoved,
     linesAdded,
     keptAnalytics,
+    commentsToReview: staleComments,
     applied,
     formatting:
       style?.source ??

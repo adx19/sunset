@@ -12,6 +12,8 @@ export interface CodemodInput {
   keyToValue: Record<string, string>;
   /** What `hasFeature(key)` / `flag.enabled` now returns. Default true (the shipped flag is on). */
   enabled?: boolean;
+  /** Variant key → human name (the plan's slug, e.g. `one_click`): finds stale comments. */
+  keyToName?: Record<string, string>;
 }
 
 /** A read of the flag that the codemod did not understand. Never edited. */
@@ -27,6 +29,15 @@ export interface KeptAnalytics {
   file: string;
   line: number;
   snippet: string;
+}
+
+/** A comment (never edited) that still mentions a removed variant: probably stale. */
+export interface CommentToReview {
+  file: string;
+  line: number;
+  text: string;
+  /** The removed variant names/values/files it mentions. */
+  mentions: string[];
 }
 
 /** One rewrite, for the PR body. Line numbers refer to the file as it was when the rule ran. */
@@ -61,6 +72,7 @@ export interface CodemodReport {
   linesRemoved: number;
   linesAdded: number;
   keptAnalytics: KeptAnalytics[];
+  commentsToReview: CommentToReview[];
   applied: AppliedRule[];
   /** How touched files were formatted (prettier config, detected style, or none). */
   formatting: string;

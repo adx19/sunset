@@ -780,3 +780,98 @@ export function C() {
     expect(r.changes).toEqual([]);
   });
 });
+
+describe('comments to review', () => {
+  const NAMES = { control: 'control', Variant_1: 'buy_now', Variant_2: 'one_click' };
+
+  async function withNames(files: Record<string, string>, winner: Winner = 'Variant_1') {
+    const project = new Project({
+      useInMemoryFileSystem: true,
+      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, strict: true },
+    });
+    project.createSourceFile('/repo/node_modules/sdk/index.d.ts', SDK);
+    for (const [p, text] of Object.entries(files)) project.createSourceFile(`/repo/${p}`, text);
+    const r = await applyCodemod(
+      project,
+      { ...input(winner), keyToName: NAMES },
+      { repoPath: '/repo', format: false },
+    );
+    return { ...r, file: (p: string) => project.getSourceFile(`/repo/${p}`)?.getFullText() };
+  }
+
+  it('lists comments naming a removed variant (value, head token, key, slug), never edits them', async () => {
+    const src = `import flagsmith from 'sdk';
+
+/** Order total. The 1-click variant waives the shipping fee. */
+export function total(n: number): number {
+  if (flagsmith.getValue('exp') === '1-click') return n;
+  /* the control flow below is shared; keep in sync with the one-click page and Variant_2 */
+  return n + 5; // fee shown on the 'Checkout' button (control group)
+}
+`;
+    const r = await withNames({ 'src/t.ts': src });
+    expect(r.report.commentsToReview).toEqual([
+      {
+        file: 'src/t.ts',
+        line: 1,
+        text: 'Order total. The 1-click variant waives the shipping fee.',
+        mentions: ['1-click'],
+      },
+      {
+        file: 'src/t.ts',
+        line: 3,
+        text: 'the control flow below is shared; keep in sync with the one-click page and Variant_2',
+        mentions: ['Variant_2', 'one-click'],
+      },
+      {
+        file: 'src/t.ts',
+        line: 4,
+        text: "fee shown on the 'Checkout' button (control group)",
+        mentions: ['control', 'Checkout'],
+      },
+    ]);
+    expect(r.file('src/t.ts')).toContain('The 1-click variant waives');
+  });
+
+  it('ignores terms that are part of the winner and words inside identifiers', async () => {
+    const r = await withNames({
+      'src/t.ts': `// controlled input; the control flow; Checkout page; Buy now wins; uncheckout
+export const x = 1;
+`,
+    });
+    expect(r.report.commentsToReview).toEqual([]);
+  });
+
+  it('flags mentions of deleted files and JSX comments', async () => {
+    const r = await withNames(
+      {
+        'src/One.tsx': `export const One = () => <i>one</i>;\n`,
+        'src/Two.tsx': `export const Two = () => <i>two</i>;\n`,
+        'src/Page.tsx': `import { useExperiment } from 'sdk';
+import { One } from './One';
+import { Two } from './Two';
+
+export function Page() {
+  const flag = useExperiment('exp');
+  return (
+    <div>
+      {/* One is the 1-click layout */}
+      {flag?.value === '1-click' ? <One /> : <Two />}
+    </div>
+  );
+}
+`,
+      },
+      'control',
+    );
+    expect(r.report.filesDeleted).toEqual(['src/One.tsx']);
+    expect(r.report.commentsToReview).toEqual([
+      {
+        file: 'src/Page.tsx',
+        line: expect.any(Number),
+        text: 'One is the 1-click layout',
+        mentions: ['1-click', 'One'],
+      },
+    ]);
+  });
+});
