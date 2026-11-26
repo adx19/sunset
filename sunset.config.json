@@ -1,3 +1,7 @@
 {
-  "simulatedTraffic": true
+  "simulatedTraffic": true,
+  "verify": {
+    "commands": ["npm run typecheck", "npm test -- --run", "npm run build"],
+    "timeoutSec": 300
+  }
 }

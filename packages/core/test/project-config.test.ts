@@ -29,6 +29,10 @@ describe('project config', () => {
       minDays: 7,
       maxDays: 28,
       simulatedTraffic: false,
+      verify: {
+        commands: ['npm run typecheck', 'npm test -- --run', 'npm run build'],
+        timeoutSec: 300,
+      },
     });
   });
 

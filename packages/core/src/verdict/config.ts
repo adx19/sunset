@@ -41,6 +41,19 @@ export const projectConfigSchema = z
     maxDays: count.default(28),
     /** The traffic is simulated (demo): the memo says so. Never changes the verdict. */
     simulatedTraffic: z.boolean().default(false),
+    /** The app repo the codemod cleans up (relative to this file's folder); unset → `../<slug>-demo`. */
+    targetRepo: z.string().min(1).optional(),
+    /** Verify gate: run in the cleanup branch, in order; any failure → no pull request. */
+    verify: z
+      .object({
+        commands: z
+          .array(z.string().min(1))
+          .min(1)
+          .default(['npm run typecheck', 'npm test -- --run', 'npm run build']),
+        timeoutSec: z.number().int().positive().default(300),
+      })
+      .strict()
+      .prefault({}),
   })
   .strict()
   .refine((c) => c.guardrailWarnProbability <= c.guardrailBreachProbability, {
