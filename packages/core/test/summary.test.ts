@@ -94,6 +94,8 @@ describe('results glance', () => {
     const res = {
       results: {
         as_of: '2026-11-26T10:00:00Z',
+        last_error_at: null,
+        refresh_requested_at: '2026-11-26T09:59:59Z',
         is_final: false,
         payload: {
           srm_p_value: 0.4,
@@ -101,9 +103,9 @@ describe('results glance', () => {
             {
               metric_id: 2,
               variants: {
-                control: { n: 500, sum: 40 },
-                Variant_1: { n: 510, sum: 59 },
-                Variant_2: { n: 490, sum: 44 },
+                control: { n: 500, sum: 40, sum_squares: 40 },
+                Variant_1: { n: 510, sum: 59, sum_squares: 59 },
+                Variant_2: { n: 490, sum: 44, sum_squares: 44 },
               },
               inference: { control: null, Variant_1: inf(0.97), Variant_2: inf(0.6) },
             },
