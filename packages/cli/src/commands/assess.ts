@@ -13,14 +13,20 @@ import {
   loadConfig,
   loadProjectConfig,
   matchExperiments,
+  findApprovedPlan,
+  githubToken,
+  loadCleanupRecord,
+  octokitGitHub,
   refreshResultsAndWait,
   type Experiment,
+  type GitHubApi,
   type ExperimentSnapshot,
   type ProjectConfig,
   type RefreshOptions,
   type Verdict,
 } from '@sunset/core';
 import { renderAssessment } from '../render/assess.js';
+import { cleanupStatus } from '../render/cleanup.js';
 
 export interface AssessOptions {
   json?: boolean;
@@ -37,6 +43,8 @@ export interface AssessDeps {
   /** Picks one of several matches; undefined = non-interactive (ambiguity is an error). */
   select?: (choices: Experiment[]) => Promise<Experiment | null>;
   refresh?: RefreshOptions;
+  /** For the cleanup status of a closed experiment (PR open / merged); null = no token. */
+  github?: () => GitHubApi | null;
 }
 
 /** Interactive picker (TTY only). */
@@ -65,11 +73,33 @@ export interface Assessed {
   notes: string[];
 }
 
+/** Experiment by id, name or flag name (asks when ambiguous and interactive). */
+export async function resolveExperiment(
+  query: string,
+  opts: { json?: boolean },
+  deps: Pick<AssessDeps, 'client' | 'select'>,
+): Promise<Experiment> {
+  const all = await deps.client.listExperiments();
+  const matches = matchExperiments(all, query);
+  if (!matches.length)
+    throw new UsageError(
+      `No experiment matches "${query}". Known: ${all.map((e) => `${e.name} (flag ${e.feature.name}, id ${e.id})`).join(', ') || 'none'}`,
+    );
+  if (matches.length === 1) return matches[0]!;
+  const list = matches.map((e) => `${e.name} (flag ${e.feature.name}, id ${e.id})`).join(', ');
+  if (opts.json || !deps.select)
+    throw new UsageError(`"${query}" is ambiguous: ${list}. Pass the id.`);
+  const picked = await deps.select(matches);
+  if (!picked) throw new UsageError('Cancelled.');
+  return picked;
+}
+
 /** Shared by assess and close: resolve → (refresh) → snapshot (cached results) → verdict. */
 export async function resolveAndAssess(
   query: string,
   opts: AssessOptions,
   deps: AssessDeps,
+  resolved?: Experiment,
 ): Promise<Assessed> {
   const err =
     deps.err ??
@@ -77,26 +107,12 @@ export async function resolveAndAssess(
       process.stderr.write(`${s}
 `));
   const { config } = loadProjectConfig(deps.cwd);
-  const all = await deps.client.listExperiments();
-  const matches = matchExperiments(all, query);
-  let exp: Experiment | undefined = matches[0];
-  if (!matches.length)
-    throw new UsageError(
-      `No experiment matches "${query}". Known: ${all.map((e) => `${e.name} (flag ${e.feature.name}, id ${e.id})`).join(', ') || 'none'}`,
-    );
-  if (matches.length > 1) {
-    const list = matches.map((e) => `${e.name} (flag ${e.feature.name}, id ${e.id})`).join(', ');
-    if (opts.json || !deps.select)
-      throw new UsageError(`"${query}" is ambiguous: ${list}. Pass the id.`);
-    const picked = await deps.select(matches);
-    if (!picked) throw new UsageError('Cancelled.');
-    exp = picked;
-  }
+  const exp: Experiment = resolved ?? (await resolveExperiment(query, opts, deps));
 
   const notes: string[] = [];
   if (opts.refresh) {
     if (!opts.json) err(pc.dim('Asking Flagsmith to recompute results (up to 90 s)…'));
-    const r = await refreshResultsAndWait(deps.client, exp!.id, deps.refresh);
+    const r = await refreshResultsAndWait(deps.client, exp.id, deps.refresh);
     const asOf = r.asOf ?? 'never';
     if (r.status === 'rate-limited')
       notes.push(
@@ -107,13 +123,13 @@ export async function resolveAndAssess(
     else if (!opts.json) err(pc.dim(`Results refreshed (as of ${asOf}).`));
   }
 
-  const { snapshot, path } = await buildSnapshot(deps.client, exp!.id, {
+  const { snapshot, path } = await buildSnapshot(deps.client, exp.id, {
     primaryMetric: config.primaryMetric,
     ...(deps.cwd !== undefined && { cwd: deps.cwd }),
     ...(deps.now && { now: deps.now }),
   });
   return {
-    experiment: exp!,
+    experiment: exp,
     snapshot,
     snapshotPath: path,
     verdict: assess(snapshot, config),
@@ -148,13 +164,15 @@ export async function runAssess(
       process.stderr.write(`${s}
 `));
   try {
+    const exp = await resolveExperiment(query, opts, deps);
+    if (exp.status === 'completed') return await assessCompleted(exp, opts, deps, out);
     const {
       snapshot,
       snapshotPath: path,
       verdict,
       config,
       notes,
-    } = await resolveAndAssess(query, opts, deps);
+    } = await resolveAndAssess(query, opts, deps, exp);
     if (opts.json) {
       for (const n of notes) err(n);
       out(JSON.stringify(assessmentSchema.parse({ verdict, snapshot }), null, 2));
@@ -181,6 +199,65 @@ export async function runAssess(
   }
 }
 
+/**
+ * A completed experiment gets no verdict: its allocations were rewritten by the ship (100/0/0), so
+ * the checks would be meaningless. Closed by us → what shipped and where the cleanup stands (exit 0);
+ * otherwise → exit 2.
+ */
+async function assessCompleted(
+  exp: Experiment,
+  opts: AssessOptions,
+  deps: AssessDeps,
+  out: (s: string) => void,
+): Promise<number> {
+  const c = pc.createColors(deps.color ?? false);
+  const cwd = deps.cwd ?? process.cwd();
+  const a = findApprovedPlan(exp.id, { cwd });
+  const title = `${exp.name} · flag ${exp.feature.name} · completed`;
+  if (!a) {
+    if (opts.json)
+      out(
+        JSON.stringify(
+          { experiment: { id: exp.id, name: exp.name, status: exp.status }, closed: null },
+          null,
+          2,
+        ),
+      );
+    else out(`${c.bold(title)}\nCompleted outside ${BRAND.name}: no verdict.`);
+    return 2;
+  }
+  const date = (a.shippedAt ?? a.approvedAt).slice(0, 10);
+  const record = loadCleanupRecord(a.plan.id, cwd);
+  const cleanup = await cleanupStatus(record, deps.github?.() ?? null);
+  if (opts.json)
+    out(
+      JSON.stringify(
+        {
+          experiment: { id: exp.id, name: exp.name, status: exp.status },
+          closed: {
+            winner: a.plan.winner,
+            planId: a.plan.id,
+            shippedAt: a.shippedAt,
+            approvedBy: a.approvedBy,
+            cleanup: record,
+            cleanupStatus: cleanup,
+          },
+        },
+        null,
+        2,
+      ),
+    );
+  else
+    out(
+      [
+        c.bold(title),
+        c.green(`Closed: shipped ${a.plan.winner.slug} on ${date} (plan ${a.plan.id})`),
+        `Cleanup: ${cleanup}`,
+      ].join('\n'),
+    );
+  return 0;
+}
+
 export async function assessCommand(query: string, opts: AssessOptions): Promise<void> {
   let client: FlagsmithClient;
   try {
@@ -197,5 +274,9 @@ export async function assessCommand(query: string, opts: AssessOptions): Promise
     client,
     color: pc.isColorSupported,
     ...(interactive && { select: selectExperiment }),
+    github: () => {
+      const t = githubToken();
+      return t ? octokitGitHub(t) : null;
+    },
   });
 }
