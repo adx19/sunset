@@ -21,3 +21,5 @@ export * from './audit/index.js';
 export * from './actions/index.js';
 export * from './codemod/index.js';
 export * from './verify/index.js';
+export * from './git/index.js';
+export * from './cleanup/index.js';
