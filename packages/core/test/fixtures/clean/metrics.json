@@ -1,0 +1,66 @@
+{
+  "count": 3,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 1,
+      "name": "setup_click",
+      "description": "",
+      "aggregation": "occurrence",
+      "direction": "up",
+      "definition": {
+        "event": "setup_click",
+        "version": 1
+      },
+      "experiments": [],
+      "created_at": "2026-11-21T14:12:17.564069Z",
+      "updated_at": "2026-11-21T14:12:17.564212Z"
+    },
+    {
+      "id": 2,
+      "name": "purchase",
+      "description": "Order completed",
+      "aggregation": "occurrence",
+      "direction": "up",
+      "definition": {
+        "event": "purchase",
+        "version": 1
+      },
+      "experiments": [
+        {
+          "id": 2,
+          "name": "checkout_button",
+          "status": "running"
+        },
+        {
+          "id": 3,
+          "name": "banner_copy",
+          "status": "running"
+        }
+      ],
+      "created_at": "2026-11-26T03:54:44.225605Z",
+      "updated_at": "2026-11-26T03:54:44.225616Z"
+    },
+    {
+      "id": 3,
+      "name": "refund_request",
+      "description": "Customer asked for a refund",
+      "aggregation": "occurrence",
+      "direction": "down",
+      "definition": {
+        "event": "refund_request",
+        "version": 1
+      },
+      "experiments": [
+        {
+          "id": 2,
+          "name": "checkout_button",
+          "status": "running"
+        }
+      ],
+      "created_at": "2026-11-26T03:55:19.536253Z",
+      "updated_at": "2026-11-26T03:55:19.536263Z"
+    }
+  ]
+}

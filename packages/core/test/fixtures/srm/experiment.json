@@ -1,0 +1,57 @@
+{
+  "id": 3,
+  "feature": {
+    "id": 3,
+    "name": "banner_copy",
+    "type": "MULTIVARIATE",
+    "initial_value": "Free returns",
+    "multivariate_options": [
+      {
+        "id": 4,
+        "uuid": "05eb5f05-bfaf-4cb1-92d2-00de8197ae7d",
+        "type": "unicode",
+        "integer_value": null,
+        "string_value": "Free return for 60 days",
+        "boolean_value": null,
+        "default_percentage_allocation": 0,
+        "key": "long_returns"
+      }
+    ]
+  },
+  "name": "banner_copy",
+  "hypothesis": "A longer returns promise increases purchase rate by 10% within 7 days.",
+  "status": "running",
+  "metrics": [
+    {
+      "id": 4,
+      "metric": 2,
+      "metric_name": "purchase",
+      "aggregation": "occurrence",
+      "direction": "up",
+      "expected_direction": "increase",
+      "created_at": "2026-11-26T06:50:25.466417Z"
+    }
+  ],
+  "experiment_rollout": {
+    "enabled": true,
+    "rollout_percentage": 100,
+    "feature_state_value": {
+      "type": "string",
+      "value": "Free returns"
+    },
+    "multivariate_feature_state_values": [
+      {
+        "multivariate_feature_option": 4,
+        "percentage_allocation": 50
+      }
+    ],
+    "audience": {
+      "match": "any",
+      "segments": []
+    }
+  },
+  "created_at": "2026-11-26T06:50:25.463067Z",
+  "updated_at": "2026-11-26T06:50:25.711486Z",
+  "started_at": "2026-11-26T06:50:25.708235Z",
+  "ended_at": null
+}

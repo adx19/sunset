@@ -1,0 +1,122 @@
+{
+  "results": {
+    "as_of": "2026-11-26T06:56:38.554797Z",
+    "last_error_at": null,
+    "refresh_requested_at": "2026-11-26T06:56:38.148520Z",
+    "payload": {
+      "metrics": [
+        {
+          "variants": {
+            "control": {
+              "n": 526,
+              "sum": 39,
+              "sum_squares": 39
+            },
+            "Variant_1": {
+              "n": 483,
+              "sum": 62,
+              "sum_squares": 62
+            },
+            "Variant_2": {
+              "n": 492,
+              "sum": 47,
+              "sum_squares": 47
+            }
+          },
+          "inference": {
+            "Variant_1": {
+              "lift": 0.7312735573605141,
+              "ci_low": 0.07091756279082928,
+              "ci_high": 1.3916295519301989,
+              "chance_to_win": 0.9850136233043709
+            },
+            "Variant_2": {
+              "lift": 0.2884094225557642,
+              "ci_low": -0.23565082220386624,
+              "ci_high": 0.8124696673153946,
+              "chance_to_win": 0.8596257675341036
+            }
+          },
+          "metric_id": 2,
+          "conversions_timeseries": {
+            "points": [
+              {
+                "bucket": "2026-11-26T05:00:00+00:00",
+                "converted_identities": {
+                  "Variant_1": 1
+                }
+              },
+              {
+                "bucket": "2026-11-26T06:00:00+00:00",
+                "converted_identities": {
+                  "control": 39,
+                  "Variant_1": 61,
+                  "Variant_2": 47
+                }
+              }
+            ],
+            "granularity": "hour"
+          }
+        },
+        {
+          "variants": {
+            "control": {
+              "n": 526,
+              "sum": 1,
+              "sum_squares": 1
+            },
+            "Variant_1": {
+              "n": 483,
+              "sum": 1,
+              "sum_squares": 1
+            },
+            "Variant_2": {
+              "n": 492,
+              "sum": 4,
+              "sum_squares": 4
+            }
+          },
+          "inference": {
+            "Variant_1": null,
+            "Variant_2": null
+          },
+          "metric_id": 3,
+          "conversions_timeseries": {
+            "points": [
+              {
+                "bucket": "2026-11-26T06:00:00+00:00",
+                "converted_identities": {
+                  "control": 1,
+                  "Variant_1": 1,
+                  "Variant_2": 4
+                }
+              }
+            ],
+            "granularity": "hour"
+          }
+        }
+      ],
+      "srm_p_value": null,
+      "exposures_timeseries": {
+        "points": [
+          {
+            "bucket": "2026-11-26T05:00:00+00:00",
+            "new_identities": {
+              "Variant_1": 1
+            }
+          },
+          {
+            "bucket": "2026-11-26T06:00:00+00:00",
+            "new_identities": {
+              "control": 526,
+              "Variant_1": 482,
+              "Variant_2": 492
+            }
+          }
+        ],
+        "granularity": "hour"
+      }
+    },
+    "is_final": false
+  }
+}

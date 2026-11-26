@@ -1,0 +1,30 @@
+{
+  "exposures": {
+    "as_of": "2026-11-26T06:56:38.047507Z",
+    "last_error_at": null,
+    "refresh_requested_at": "2026-11-26T06:56:37.973097Z",
+    "payload": {
+      "timeseries": {
+        "points": [
+          {
+            "bucket": "2026-11-26T05:00:00+00:00",
+            "new_identities": {
+              "Variant_1": 1
+            }
+          },
+          {
+            "bucket": "2026-11-26T06:00:00+00:00",
+            "new_identities": {
+              "control": 526,
+              "Variant_1": 482,
+              "Variant_2": 492
+            }
+          }
+        ],
+        "granularity": "hour"
+      },
+      "excluded_identities": 0
+    },
+    "is_final": false
+  }
+}

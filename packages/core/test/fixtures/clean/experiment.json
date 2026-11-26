@@ -1,0 +1,80 @@
+{
+  "id": 2,
+  "feature": {
+    "id": 2,
+    "name": "checkout_button",
+    "type": "MULTIVARIATE",
+    "initial_value": "Checkout",
+    "multivariate_options": [
+      {
+        "id": 2,
+        "uuid": "a6187661-32bd-407d-ba28-b64f78a637bb",
+        "type": "unicode",
+        "integer_value": null,
+        "string_value": "Buy now - free shipping",
+        "boolean_value": null,
+        "default_percentage_allocation": 0,
+        "key": "Variant_1"
+      },
+      {
+        "id": 3,
+        "uuid": "98d9f735-6c1d-4265-b637-d1443850603d",
+        "type": "unicode",
+        "integer_value": null,
+        "string_value": "1-click buy",
+        "boolean_value": null,
+        "default_percentage_allocation": 0,
+        "key": "Variant_2"
+      }
+    ]
+  },
+  "name": "checkout_button",
+  "hypothesis": "A clearer \"Buy now - free shipping\" button increases purchase rate by at least 15% within 7 days without increasing refund requests",
+  "status": "running",
+  "metrics": [
+    {
+      "id": 2,
+      "metric": 2,
+      "metric_name": "purchase",
+      "aggregation": "occurrence",
+      "direction": "up",
+      "expected_direction": "increase",
+      "created_at": "2026-11-26T04:00:08.833883Z"
+    },
+    {
+      "id": 3,
+      "metric": 3,
+      "metric_name": "refund_request",
+      "aggregation": "occurrence",
+      "direction": "down",
+      "expected_direction": "not_increase",
+      "created_at": "2026-11-26T04:52:59.044244Z"
+    }
+  ],
+  "experiment_rollout": {
+    "enabled": true,
+    "rollout_percentage": 100,
+    "feature_state_value": {
+      "type": "string",
+      "value": "Checkout"
+    },
+    "multivariate_feature_state_values": [
+      {
+        "multivariate_feature_option": 2,
+        "percentage_allocation": 33
+      },
+      {
+        "multivariate_feature_option": 3,
+        "percentage_allocation": 33
+      }
+    ],
+    "audience": {
+      "match": "any",
+      "segments": []
+    }
+  },
+  "created_at": "2026-11-26T04:00:08.831123Z",
+  "updated_at": "2026-11-26T04:00:09.023559Z",
+  "started_at": "2026-11-26T04:00:09.020911Z",
+  "ended_at": null
+}
