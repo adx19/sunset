@@ -38,6 +38,7 @@ npx sunset list
 | `FLAGSMITH_PROJECT_ID` | `/project/<id>/…` in the UI URL |
 | `GROQ_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | optional, decision memo LLM: Groq `openai/gpt-oss-120b` by default; `--offline` uses Ollama `qwen2.5-coder:7b` |
 | `LLM_TIMEOUT_MS` | optional, default 20000; a CPU-bound local Ollama may need 120000 |
+| `VERIFY_IDENTITIES_FILE` | optional, `{"identities": [...]}` from the demo traffic simulator; default `../sunset-demo/traffic/.identities.json` |
 | `GITHUB_TOKEN` | optional, `gh auth token` |
 
 ## Commands
@@ -48,8 +49,9 @@ npx sunset list
 | `sunset list [--json]` | Experiments with status, primary metric, enrolled identities and the leading variant |
 | `sunset init [--force]` | Writes `sunset.config.json` with the default verdict thresholds |
 | `sunset assess <experiment> [--refresh] [--json]` | Deterministic verdict for one experiment (read-only) |
+| `sunset close <experiment> [--dry-run] [--offline] [--refresh] [--json]` | Memo → plan → you approve → ship the winner in Flagsmith → verify |
 
-_Coming in later phases:_ `close`, `approve`, `finalize`.
+_Coming in later phases:_ code cleanup + pull request after `close`, `approve`, `finalize`.
 
 ### `sunset assess`
 
@@ -73,6 +75,51 @@ fails and lists them (non-interactive / `--json`).
 | 2 | `KEEP_RUNNING`: not enough data or inconclusive |
 | 3 | `INVESTIGATE`: sample ratio mismatch, quarantine, or the winner breaks a guardrail |
 | 1 | error (unknown/ambiguous experiment, bad config, Flagsmith unreachable) |
+
+### `sunset close`
+
+Finishes an experiment whose verdict is `SHIP` or `KEEP_CONTROL`. The order is fixed:
+
+1. **Verdict**: same as `assess` (cached results; `--refresh` to recompute).
+2. **Decision memo**: code renders every number; the LLM (Groq, or Ollama with `--offline`) writes
+   only the prose, which is validated (see Limitations). On any LLM problem the template is used and
+   one dim line says why. Saved to `.sunset/memos/<id>-<timestamp>.md`.
+3. **Plan**: reads the flag's live state, shows **before → after** per scope (environment default,
+   experiment cohort) and the numbered steps with the exact API calls. Saved to
+   `.sunset/plans/<id>.json`; it expires after 30 minutes. `--dry-run` stops here.
+4. **Approval**: you **type the winner** (e.g. `buy_now`). Anything else or Ctrl+C → "Nothing was
+   changed". There is no `--yes`, and without a terminal `close` refuses.
+5. **Ship** (the order Flagsmith v2.294 forces):
+   - *freeze*: re-reads the snapshot and the flag; stops before any write if the snapshot hash, the
+     flag state or the experiment status changed since you approved;
+   - `PATCH …/experiments/{id}/rollout/`: the experiment cohort → winner 100%;
+   - `POST …/experiments/{id}/complete/`, right after. The second or so between the two can
+     record a handful of extra exposures, all for the winner;
+   - `PATCH /api/__future__/environments/{env}/features/{id}/`: environment default → winner 100%
+     (PATCH, never PUT; every option listed once).
+6. **Verify**: evaluates the flag with the server key for 50 random identities (transient, not
+   stored) + up to 50 simulated ones. All must get the winner's value: "✓ 100/100 identities now get
+   buy_now". Any mismatch is a loud failure listing the identities and the flag's state.
+
+Writes are never retried and nothing is rolled back (`complete` can't be undone): on a failure,
+`close` prints what went through, the failed request, the current state and the manual fix.
+
+**Already completed experiments** are not "rescued": Flagsmith rejects a rollout after `complete`
+and its API can't change the experiment's segment override. `close` shows which scopes don't serve
+the winner yet, the fix in the Flagsmith UI, changes nothing and exits 1.
+
+**Audit log** `.sunset/audit.jsonl`: one line per approval/decline (with what was typed), freeze,
+write (method, path with the environment key as `{env}`, body, HTTP status, flag state after) and
+verification. Keys are never written.
+
+| Exit | Meaning |
+|---|---|
+| 0 | shipped and verified, or `--dry-run` with a plan |
+| 2 / 3 | verdict `KEEP_RUNNING` / `INVESTIGATE`: memo only, nothing changed |
+| 1 | error, declined, already completed, a write or the verification failed |
+
+`--json` prints `{ dryRun, verdict, memo, plan, approved, result, exitCode }` on stdout; prompts and
+progress go to stderr.
 
 ### Verdict rules
 
