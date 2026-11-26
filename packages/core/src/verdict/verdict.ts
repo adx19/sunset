@@ -185,6 +185,25 @@ export function assess(s: ExperimentSnapshot, c: ProjectConfig): Verdict {
   };
 }
 
+// ---------- display ----------
+/**
+ * A failed check that didn't decide anything and would read oddly as ✗: `control-wins` under SHIP
+ * (a treatment won) and `primary-winner` under KEEP_CONTROL when control won. Returns the note to
+ * show instead ("not applicable (a treatment wins)"), else null. Display only: the verdict keeps
+ * the real status.
+ */
+export function notApplicableNote(
+  check: VerdictCheck,
+  v: Pick<Verdict, 'kind' | 'checks'>,
+): string | null {
+  if (check.status !== 'fail') return null;
+  if (v.kind === 'SHIP' && check.id === 'control-wins') return 'not applicable (a treatment wins)';
+  const controlWon = v.checks.some((k) => k.id === 'control-wins' && k.status === 'pass');
+  if (v.kind === 'KEEP_CONTROL' && check.id === 'primary-winner' && controlWon)
+    return 'not applicable (control wins)';
+  return null;
+}
+
 // ---------- exit codes ----------
 /**
  * Process exit codes for `assess` (documented in the README). 1 is reserved for errors, so a

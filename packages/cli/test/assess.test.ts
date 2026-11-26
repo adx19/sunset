@@ -54,6 +54,12 @@ describe('assess exit codes (fixtures)', () => {
     const r = await run('checkout_button');
     expect(r.code).toBe(0);
     expect(r.out).toContain('SHIP  buy_now (Variant_1)');
+    // Non-deciding check under SHIP reads quietly, not ✗.
+    expect(r.out).toMatch(/– Control wins\s+not applicable \(a treatment wins\)/);
+    expect(r.out).not.toContain('✗');
+    // The preview is the plan's outline (one source of truth with `close`).
+    expect(r.out).toContain('  1. ask you to approve (nothing changes before that)');
+    expect(r.out).toContain('then check that 100 identities all get "Buy now - free shipping"');
   });
   it('srm → INVESTIGATE → 3', async () => {
     const r = await run('banner_copy');

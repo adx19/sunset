@@ -4,17 +4,18 @@ import {
   PROJECT_CONFIG_FILE,
   SRM_LABEL,
   bestCandidate,
+  closeOutline,
   controlOf,
   guardrailFindings,
   lowerIsBetter,
   metricData,
+  notApplicableNote,
   pct,
   primaryMetricOf,
   signedPct,
   type ExperimentSnapshot,
   type ProjectConfig,
   type SnapshotMetric,
-  type SnapshotVariant,
   type Verdict,
   type VerdictCheckStatus,
   type VerdictKind,
@@ -85,7 +86,6 @@ const statusColor = (s: VerdictCheckStatus, c: Colors) =>
 
 const isRate = (m: SnapshotMetric) => m.aggregation === 'occurrence';
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
-const fmtValue = (v: SnapshotVariant['value']) => (typeof v === 'string' ? `"${v}"` : String(v));
 const fmtMean = (x: number) => x.toFixed(1);
 const goal = (m: SnapshotMetric) => (lowerIsBetter(m) ? 'lower is better' : 'higher is better');
 
@@ -194,6 +194,11 @@ function checksSection(v: Verdict, c: Colors): string[] {
   const indent = ' '.repeat(4 + titleW + 2);
   const out = [c.bold('Checks')];
   for (const k of v.checks) {
+    const na = notApplicableNote(k, v);
+    if (na) {
+      out.push(c.dim(`  ${STATUS_ICON.skip} ${k.title.padEnd(titleW)}  ${na}`));
+      continue;
+    }
     const col = statusColor(k.status, c);
     const measured = k.measured.replace(` (${SRM_LABEL})`, '');
     const first = wrap(measured, WIDTH - indent.length, indent);
@@ -221,31 +226,9 @@ function verdictBox(s: ExperimentSnapshot, v: Verdict, c: Colors): string[] {
   ];
 }
 
-/** Text preview of `close` (Phase 3). Nothing is changed. */
+/** Text preview of `close`: the outline of the plan's steps (core `closeOutline`). Nothing is changed. */
 export function closePreview(s: ExperimentSnapshot, v: Verdict): string[] {
-  const flag = s.experiment.featureName;
-  const name = (k: string) => s.variants.find((x) => x.key === k)?.display ?? k;
-  const losers = v.losers.map((l) => name(l.key)).join(', ');
-  switch (v.kind) {
-    case 'SHIP':
-    case 'KEEP_CONTROL': {
-      const w = v.winner!;
-      return [
-        `1. ask you to approve (nothing changes before that)`,
-        `2. Flagsmith: send 100% of the experiment to ${name(w.key)}, complete the experiment, set ${flag}'s default value to ${fmtValue(w.value)}`,
-        `3. code: keep the ${name(w.key)} branch, delete the ${losers} code (ts-morph), then run typecheck + tests on the cleanup branch`,
-        `4. open a pull request with the decision memo; ${flag} is archived after you merge it`,
-      ];
-    }
-    case 'KEEP_RUNNING':
-      return [
-        `nothing: close refuses until the verdict is SHIP or KEEP CONTROL. Re-run assess later.`,
-      ];
-    case 'INVESTIGATE':
-      return [
-        `nothing: close refuses while the data looks wrong. Fix the failed check above first.`,
-      ];
-  }
+  return closeOutline(s, v);
 }
 
 export function renderAssessment(input: RenderInput, opts: { color?: boolean } = {}): string {

@@ -230,3 +230,32 @@ export function variantMap(experiment: Pick<Experiment, 'feature'>): Record<stri
   for (const o of experiment.feature.multivariate_options) map[o.key] = optionValue(o);
   return map;
 }
+
+// ── Flag state (`/api/__future__/environments/{env}/features/{id}/`, read live Nov 26) ─────────
+/** `value` is always a string on the wire; `type` says how to read it. */
+export const typedValueSchema = z
+  .object({ type: z.enum(['string', 'integer', 'boolean']), value: z.string().nullable() })
+  .loose();
+export const variantWeightSchema = z.object({ id: z.number(), weight: z.number() }).loose();
+const flagStateEntry = {
+  enabled: z.boolean(),
+  value: typedValueSchema,
+  variants: z.array(variantWeightSchema),
+};
+export const flagStateSchema = z
+  .object({
+    environment_default: z.object(flagStateEntry).loose(),
+    /** Includes the experiment's system-segment override while it runs (and after `complete`). */
+    segment_overrides: z.array(
+      z
+        .object({
+          segment: z.object({ id: z.number() }).loose(),
+          priority: z.number().nullable(),
+          ...flagStateEntry,
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+export type TypedValue = z.infer<typeof typedValueSchema>;
+export type FlagState = z.infer<typeof flagStateSchema>;

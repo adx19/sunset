@@ -6,12 +6,14 @@ import {
   exposuresResponseSchema,
   featureListSchema,
   featureSchema,
+  flagStateSchema,
   metricListSchema,
   resultsResponseSchema,
   warehouseConnectionListSchema,
   type Experiment,
   type ExposuresResponse,
   type Feature,
+  type FlagState,
   type Metric,
   type ResultsResponse,
   type WarehouseConnection,
@@ -267,6 +269,24 @@ export class FlagsmithClient {
 
   getFeature(id: number): Promise<Feature> {
     return this.call(featureSchema, 'GET', `${this.project}/features/${id}/`);
+  }
+
+  /**
+   * Flag state in this environment (environment default + segment overrides with variant weights).
+   * Lives next to v1: `/api/__future__/…`, so the path climbs out of FLAGSMITH_API_URL.
+   */
+  getFlagState(featureId: number): Promise<FlagState> {
+    return this.call(flagStateSchema, 'GET', this.futurePath(featureId));
+  }
+
+  /** `../__future__/environments/<key>/features/<id>/` relative to FLAGSMITH_API_URL. */
+  futurePath(featureId: number): string {
+    return `../__future__/${this.env}/features/${featureId}/`;
+  }
+
+  /** Absolute URL path for a path relative to FLAGSMITH_API_URL (plans and the audit log show these). */
+  pathname(path: string): string {
+    return new URL(withTrailingSlash(path), this.base).pathname;
   }
 
   /** Not paginated: a plain array. `status: "connected"` when events can be read. */
