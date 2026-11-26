@@ -18,6 +18,8 @@ export const ENV_HINTS = {
   LLM_MODEL: 'Model id served by LLM_BASE_URL (optional; a default is used)',
   LLM_TIMEOUT_MS:
     'LLM request timeout in ms (optional, default 20000; raise it for a slow local Ollama)',
+  VERIFY_IDENTITIES_FILE:
+    'JSON {"identities": [...]} written by the demo traffic simulator (optional; default ../<slug>-demo/traffic/.identities.json)',
   GITHUB_TOKEN:
     '`gh auth token`, or a fine-grained PAT with Contents + Pull requests (read/write) on the demo repo',
 } as const;
@@ -40,6 +42,7 @@ export const configSchema = z.object({
   LLM_BASE_URL: optional.pipe(z.url({ error: 'must be a URL' }).optional()),
   LLM_MODEL: optional,
   LLM_TIMEOUT_MS: optional.pipe(z.coerce.number<string>().int().positive().optional()),
+  VERIFY_IDENTITIES_FILE: optional,
   GITHUB_TOKEN: optional,
 });
 
