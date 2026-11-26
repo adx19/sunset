@@ -49,9 +49,11 @@ npx sunset list
 | `sunset list [--json]` | Experiments with status, primary metric, enrolled identities and the leading variant |
 | `sunset init [--force]` | Writes `sunset.config.json` with the default verdict thresholds |
 | `sunset assess <experiment> [--refresh] [--json]` | Deterministic verdict for one experiment (read-only) |
-| `sunset close <experiment> [--dry-run] [--offline] [--refresh] [--json]` | Memo → plan → you approve → ship the winner in Flagsmith → verify |
+| `sunset close <experiment> [--dry-run] [--offline] [--refresh] [--json] [--repo <path>] [--no-cleanup]` | Memo → plan → you approve → ship the winner in Flagsmith → verify → code cleanup PR |
+| `sunset clean <experiment> [--plan <id>] [--repo <path>] [--dry-run]` | Code only, from the approved plan: codemod → typecheck/tests/build → pull request |
+| `sunset finalize <experiment> [--plan <id>]` | After the PR is merged: no code reads the flag any more → archive it in Flagsmith |
 
-_Coming in later phases:_ code cleanup + pull request after `close`, `approve`, `finalize`.
+_Coming in later phases:_ `approve` (for plans proposed over MCP).
 
 ### `sunset assess`
 
@@ -121,6 +123,35 @@ verification. Keys are never written.
 `--json` prints `{ dryRun, verdict, memo, plan, approved, result, exitCode }` on stdout; prompts and
 progress go to stderr.
 
+### Code cleanup (`close` step 7, `sunset clean`, `sunset finalize`)
+
+The winner always comes from the **approved plan** (`.sunset/plans/<id>.json` with an `approve`
+entry in the audit log), never from a new assessment: after a ship the experiment's allocations are
+100/0/0, so re-assessing would be meaningless. `assess` on a completed experiment prints
+"Closed: shipped buy_now on <date> (plan <id>)" and the cleanup status (exit 0), or "Completed
+outside SunSet: no verdict" (exit 2). No approved plan → `clean` refuses.
+
+1. **Preconditions** in the app repo (`--repo`, else `targetRepo`, else `../sunset-demo`): clean
+   tree, a GitHub `origin`, on the default branch and level with origin.
+2. **Codemod** (ts-morph, the repo's tsconfig) on branch `sunset/<flag>-ship-<winner>`: resolves
+   every read of the flag (`useExperiment`, `getExperimentFlag`, `getValue`, `hasFeature`,
+   `getAllFlags()[k]`, `useFlags([k])`, bindings and destructuring) to the winner; keeps the live
+   branch of `if`/ternary/`&&`/`switch`, indexes variant maps (by key or value), removes exposure
+   calls and what this made unused (bindings, imports, declarations, files under `src/`). Prettier
+   on touched files only. Anything it doesn't understand is **reported with file:line, never
+   edited**. `trackEvent` conversions are kept and listed. Comments that still mention a removed
+   variant are listed as **comments to review** (never rewritten).
+3. **Verify gate**: `verify.commands` from `sunset.config.json` (default `npm run typecheck`,
+   `npm test -- --run`, `npm run build`, `verify.timeoutSec` 300). The first failure stops it:
+   **no PR**, the commit stays on the local branch, the output tail is shown.
+4. **Pull request**: one commit (the repo's git identity), push, labels `sunset` and
+   `experiment-cleanup`, body (rendered to `.sunset/prs/<plan>.md` first): verdict, evidence,
+   Flagsmith writes + "100/100 verified", cleanup summary, comments to review, gate timings, audit
+   trail, the memo. Merging it is human gate #2. GitHub token: `GITHUB_TOKEN`, else `gh auth token`.
+5. **`finalize`**: PR not merged → exit 2. Merged → pulls the default branch (`--ff-only`), re-scans
+   it (must find 0 reads, else exit 1), archives the flag (`PATCH projects/{pid}/features/{id}/`
+   `{"is_archived": true}`) and prints the time saved (the manual path is an estimate).
+
 ### Verdict rules
 
 Pure and deterministic: the same snapshot and config give the same verdict and `snapshotHash`. Any
@@ -140,6 +171,8 @@ KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
 | `minDays` / `maxDays` | 7 / 28 | short runtime warns; inconclusive at `maxDays` → KEEP_CONTROL |
 | `primaryMetric` | – | metric name; else the first linked metric with an increase/decrease goal |
 | `simulatedTraffic` | false | the memo states that the traffic is simulated (never changes the verdict) |
+| `targetRepo` | `../sunset-demo` | app repo the cleanup works on (relative to the config file) |
+| `verify.commands` / `verify.timeoutSec` | typecheck, test, build / 300 | the verify gate before a PR |
 
 ### Limitations
 
@@ -156,6 +189,9 @@ KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
   (±0.1, or the same value rounded), the verdict wording must match, and with any caveat it may not
   call the hypothesis confirmed; otherwise the built-in template is used. Numbers written as words
   ("seven days") aren't checked.
+- **Codemod:** TS/JS + React; string flag values only. A comparison with a literal that isn't a
+  variant value or key is refused (a typo stays unhandled). Values passed to functions, stored in
+  state/objects or passed as props are reported, not edited. Exported bindings are never removed.
 
 ## Development
 
