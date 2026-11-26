@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { BRAND, loadDotEnv } from '@sunset/core';
 import { doctorCommand } from './commands/doctor.js';
+import { initCommand } from './commands/init.js';
 import { listCommand } from './commands/list.js';
 
 loadDotEnv();
@@ -22,5 +23,11 @@ program
   .description('List experiments with status, primary metric and the leading variant')
   .option('--json', 'machine-readable output')
   .action(listCommand);
+
+program
+  .command('init')
+  .description('Write the config file with default verdict thresholds')
+  .option('--force', 'overwrite an existing file')
+  .action(initCommand);
 
 await program.parseAsync();
