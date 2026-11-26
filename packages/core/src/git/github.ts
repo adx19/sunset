@@ -41,7 +41,13 @@ export function githubToken(env: NodeJS.ProcessEnv = process.env): string | null
 }
 
 export function octokitGitHub(token: string): GitHubApi {
-  const ok = new Octokit({ auth: token, userAgent: `${BRAND.slug}-cli` });
+  // quiet: an expected 404 (label lookup) would otherwise be logged; errors still throw
+  const quiet = () => {};
+  const ok = new Octokit({
+    auth: token,
+    userAgent: `${BRAND.slug}-cli`,
+    log: { debug: quiet, info: quiet, warn: quiet, error: quiet },
+  });
   return {
     async defaultBranch(r) {
       const { data } = await ok.repos.get({ owner: r.owner, repo: r.name });
