@@ -307,7 +307,22 @@ export class FlagsmithClient {
   // ── Write endpoints ───────────────────────────────────────────────────────────────────────
   // Phase 3 writes go through `request` with the plan's exact paths/bodies (`actions/ship.ts`).
 
-  archiveFeature(_featureId: number): Promise<never> {
-    return Promise.reject(new Error('archiveFeature: not implemented until Phase 4'));
+  /** Path of the archive write (relative to FLAGSMITH_API_URL), for the audit log. */
+  featurePath(featureId: number): string {
+    return `${this.project}/features/${featureId}/`;
+  }
+
+  /**
+   * Archives the flag (`PATCH projects/{pid}/features/{id}/ {is_archived: true}`). Never retried.
+   * Returns the feature as the API sent it back and the HTTP status.
+   */
+  async archiveFeature(featureId: number): Promise<{ feature: Feature; status: number }> {
+    let status = 0;
+    const raw = await this.request('PATCH', this.featurePath(featureId), {
+      body: { is_archived: true },
+      retries: 0,
+      onStatus: (s) => (status = s),
+    });
+    return { feature: featureSchema.parse(raw), status };
   }
 }

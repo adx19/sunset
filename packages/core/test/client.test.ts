@@ -168,9 +168,29 @@ describe('FlagsmithClient', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('archive is a Phase 4 stub', async () => {
-    const { c } = client(async () => json({}));
-    await expect(c.archiveFeature(2)).rejects.toThrow(/Phase 4/);
+  it('archive: one PATCH {is_archived: true} on the project feature, never retried', async () => {
+    const feature = {
+      id: 2,
+      name: 'checkout_button',
+      type: 'MULTIVARIATE',
+      default_enabled: true,
+      initial_value: 'Checkout',
+      multivariate_options: [],
+      is_archived: true,
+      project: 1,
+    };
+    const { c, fetch } = client(async () => json(feature));
+    await expect(c.archiveFeature(2)).resolves.toMatchObject({
+      status: 200,
+      feature: { is_archived: true },
+    });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/projects\/\d+\/features\/2\/$/);
+    expect(init).toMatchObject({ method: 'PATCH', body: '{"is_archived":true}' });
+
+    const failing = client(async () => json({ detail: 'boom' }, 502));
+    await expect(failing.c.archiveFeature(2)).rejects.toThrow(/502/);
+    expect(failing.fetch).toHaveBeenCalledTimes(1);
   });
 });
 
