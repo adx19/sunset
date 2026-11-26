@@ -16,6 +16,8 @@ export const ENV_HINTS = {
   LLM_BASE_URL:
     'OpenAI-compatible base URL, e.g. https://api.groq.com/openai/v1 or http://localhost:11434/v1',
   LLM_MODEL: 'Model id served by LLM_BASE_URL (optional; a default is used)',
+  LLM_TIMEOUT_MS:
+    'LLM request timeout in ms (optional, default 20000; raise it for a slow local Ollama)',
   GITHUB_TOKEN:
     '`gh auth token`, or a fine-grained PAT with Contents + Pull requests (read/write) on the demo repo',
 } as const;
@@ -37,6 +39,7 @@ export const configSchema = z.object({
   GROQ_API_KEY: optional,
   LLM_BASE_URL: optional.pipe(z.url({ error: 'must be a URL' }).optional()),
   LLM_MODEL: optional,
+  LLM_TIMEOUT_MS: optional.pipe(z.coerce.number<string>().int().positive().optional()),
   GITHUB_TOKEN: optional,
 });
 
