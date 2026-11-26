@@ -7,7 +7,7 @@
 Finishes Flagsmith experiments end to end: deterministic verdict → LLM decision memo → human
 approval → ship the winner via the Flagsmith API → AST codemod removes the losing code → GitHub PR.
 
-> Status: Phase 1 (scaffold). Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
+> Status: Phase 2 (verdict engine + `assess`). Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
 
 ## Why
 
@@ -41,7 +41,68 @@ npx sunset list
 
 ## Commands
 
-_Coming in later phases:_ `doctor`, `list`, `assess`, `close`, `approve`, `finalize`.
+| Command | What it does |
+|---|---|
+| `sunset doctor [--json]` | Checks env vars, Flagsmith API, keys, experiments access, warehouse and Node |
+| `sunset list [--json]` | Experiments with status, primary metric, enrolled identities and the leading variant |
+| `sunset init [--force]` | Writes `sunset.config.json` with the default verdict thresholds |
+| `sunset assess <experiment> [--refresh] [--json]` | Deterministic verdict for one experiment (read-only) |
+
+_Coming in later phases:_ `close`, `approve`, `finalize`.
+
+### `sunset assess`
+
+`<experiment>` is an id, a name or a flag name. If several match, you pick one (in a terminal) or it
+fails and lists them (non-interactive / `--json`).
+
+- Reads the **cached** results by default. `--refresh` asks Flagsmith to recompute, then waits up to
+  90 s for a new `as_of`. Refresh is rate-limited per experiment (~5 min): on "too soon" it uses the
+  cached results and prints "results as of …".
+- Prints the scorecard, guardrails, every check (✓ pass · ⚠ warn · ✗ fail · – skip, measured vs
+  threshold), the verdict and a text preview of what `close` would do. Nothing is changed.
+- Saves the snapshot to `.sunset/snapshots/<id>-<timestamp>.json`.
+- `--json` prints `{ verdict, snapshot }`, validated by `assessmentSchema` (exported from
+  `@sunset/core` with `verdictSchema` and `experimentSnapshotSchema`). Errors: `{ "error": "…" }`.
+
+**Exit codes** (same with `--json`):
+
+| Code | Meaning |
+|---|---|
+| 0 | `SHIP <variant>` or `KEEP_CONTROL`: a decision is ready |
+| 2 | `KEEP_RUNNING`: not enough data or inconclusive |
+| 3 | `INVESTIGATE`: sample ratio mismatch, quarantine, or the winner breaks a guardrail |
+| 1 | error (unknown/ambiguous experiment, bad config, Flagsmith unreachable) |
+
+### Verdict rules
+
+Pure and deterministic: the same snapshot and config give the same verdict and `snapshotHash`. Any
+missing or odd data leads away from SHIP. Precedence: INVESTIGATE → KEEP_RUNNING → SHIP →
+KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
+
+| Key | Default | Used by |
+|---|---|---|
+| `shipProbability` | 0.95 | chance to win needed to SHIP (and the 95% CI must exclude 0) |
+| `controlWinsProbability` | 0.05 | every treatment at or below this → KEEP_CONTROL |
+| `srmPValue` | 0.001 | SRM p below this → INVESTIGATE |
+| `maxQuarantinedShare` | 0.01 | identities that saw several variants |
+| `minIdentitiesPerVariant` / `minConversionsPerVariant` | 50 / 5 | below → KEEP_RUNNING |
+| `guardrailBreachProbability` / `guardrailWarnProbability` | 0.95 / 0.80 | P(worse) on a guardrail |
+| `requireGuardrailData` | false | guardrail without enough data blocks SHIP |
+| `maxCiWidth` | 1.0 | CI wider than 100 points → "estimate is imprecise" (warn) |
+| `minDays` / `maxDays` | 7 / 28 | short runtime warns; inconclusive at `maxDays` → KEEP_CONTROL |
+| `primaryMetric` | – | metric name; else the first linked metric with an increase/decrease goal |
+
+### Limitations
+
+- **SRM is computed by SunSet** (chi-squared of results per variant vs the rollout allocations):
+  Flagsmith returns no SRM p-value for experiments created in the UI.
+- With 2+ treatments the best one by chance to win is the candidate, with **no multiple-comparison
+  correction**.
+- Flagsmith has no "primary metric" marker; set `primaryMetric` if link order isn't right.
+- For lower-is-better metrics, chance to win is taken as P(better) and lift/CI as raw
+  `(treatment − control) / control`. If the two disagree the verdict stalls (KEEP_RUNNING), it never
+  ships. Not yet confirmed against a live lower-is-better result.
+- Small samples give wide intervals; they warn but don't block.
 
 ## Development
 
