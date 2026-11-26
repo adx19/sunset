@@ -15,6 +15,7 @@
     "typecheck": "tsc -b packages/core packages/cli packages/mcp && tsc -p scripts --noEmit",
     "test": "vitest run --reporter=dot",
     "rebrand": "tsx scripts/rebrand.ts",
+    "record-fixtures": "tsx scripts/record-fixtures.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

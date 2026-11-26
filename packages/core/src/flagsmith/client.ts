@@ -119,7 +119,8 @@ export class FlagsmithClient {
     });
   }
 
-  private get env() {
+  /** `environments/<key>` prefix for Admin API paths. */
+  get env() {
     return `environments/${encodeURIComponent(this.options.environmentKey)}`;
   }
 
