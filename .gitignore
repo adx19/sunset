@@ -1,0 +1,10 @@
+.claude/
+.vscode/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.sunset/
+CLAUDE.md
+*.tsbuildinfo

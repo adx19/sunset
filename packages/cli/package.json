@@ -1,0 +1,15 @@
+{
+  "name": "@sunset/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "sunset": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@sunset/core": "0.1.0"
+  }
+}

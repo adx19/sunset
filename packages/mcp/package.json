@@ -1,0 +1,13 @@
+{
+  "name": "@sunset/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@sunset/core": "0.1.0"
+  }
+}
