@@ -19,3 +19,4 @@ export * from './plan/index.js';
 export * from './memo/index.js';
 export * from './audit/index.js';
 export * from './actions/index.js';
+export * from './codemod/index.js';
