@@ -83,6 +83,10 @@ export interface RequestOptions {
   query?: Record<string, string | number | undefined>;
   /** Set false to fail fast on 429 (e.g. rate-limited refresh endpoints). */
   retry429?: boolean;
+  /** Overrides the client's retry count (0 for writes: a retried POST could act twice). */
+  retries?: number;
+  /** Called with the HTTP status of a successful response (the audit log records it). */
+  onStatus?: (status: number) => void;
 }
 
 /** Adds the trailing slash Flagsmith needs (before any query string). */
@@ -146,13 +150,14 @@ export class FlagsmithClient {
       ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
     };
 
+    const retries = opts.retries ?? this.retries;
     for (let attempt = 0; ; attempt++) {
       const delay = this.baseDelayMs * 2 ** attempt;
       let res: Response;
       try {
         res = await this.fetchImpl(url, init);
       } catch (err) {
-        if (attempt < this.retries) {
+        if (attempt < retries) {
           await this.sleep(delay);
           continue;
         }
@@ -162,7 +167,7 @@ export class FlagsmithClient {
       }
 
       const retryable = res.status >= 500 || (res.status === 429 && opts.retry429 !== false);
-      if (retryable && attempt < this.retries) {
+      if (retryable && attempt < retries) {
         const after = Number(res.headers.get('retry-after'));
         const wait = Number.isFinite(after) && after > 0 ? after * 1000 : delay;
         if (wait <= this.maxDelayMs) {
@@ -185,6 +190,7 @@ export class FlagsmithClient {
           Number.isFinite(after) && after > 0 ? after : undefined,
         );
       }
+      opts.onStatus?.(res.status);
       if (!text) return null;
       try {
         return JSON.parse(text);
@@ -298,21 +304,10 @@ export class FlagsmithClient {
     return this.all(featureListSchema, `${this.project}/features/`);
   }
 
-  // ── Write endpoints (Phase 3) ─────────────────────────────────────────────────────────────
-
-  complete(_id: number): Promise<never> {
-    return Promise.reject(new Error('complete: not implemented until Phase 3'));
-  }
-
-  rollout(_id: number, _body: unknown): Promise<never> {
-    return Promise.reject(new Error('rollout: not implemented until Phase 3'));
-  }
-
-  updateFlag(_featureId: number, _body: unknown): Promise<never> {
-    return Promise.reject(new Error('updateFlag: not implemented until Phase 3'));
-  }
+  // ── Write endpoints ───────────────────────────────────────────────────────────────────────
+  // Phase 3 writes go through `request` with the plan's exact paths/bodies (`actions/ship.ts`).
 
   archiveFeature(_featureId: number): Promise<never> {
-    return Promise.reject(new Error('archiveFeature: not implemented until Phase 3'));
+    return Promise.reject(new Error('archiveFeature: not implemented until Phase 4'));
   }
 }

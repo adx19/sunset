@@ -162,10 +162,15 @@ describe('FlagsmithClient', () => {
     await expect(c.getExperiment(2)).rejects.toThrow(/status/);
   });
 
-  it('write calls are Phase 3 stubs', async () => {
+  it('retries: 0 on a request sends it once even on a 5xx (writes are never retried)', async () => {
+    const { c, fetch } = client(async () => json({ detail: 'boom' }, 502));
+    await expect(c.request('POST', 'x/complete/', { retries: 0 })).rejects.toThrow(/502/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('archive is a Phase 4 stub', async () => {
     const { c } = client(async () => json({}));
-    await expect(c.complete(2)).rejects.toThrow(/Phase 3/);
-    await expect(c.archiveFeature(2)).rejects.toThrow(/Phase 3/);
+    await expect(c.archiveFeature(2)).rejects.toThrow(/Phase 4/);
   });
 });
 
