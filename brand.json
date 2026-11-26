@@ -2,5 +2,6 @@
   "name": "SunSet",
   "slug": "sunset",
   "cli": "sunset",
-  "tagline": "Agents propose; only humans ship."
+  "tagline": "Agents propose; only humans ship.",
+  "emoji": "🌅"
 }

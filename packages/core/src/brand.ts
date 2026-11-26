@@ -4,6 +4,7 @@ export interface Brand {
   slug: string;
   cli: string;
   tagline: string;
+  emoji: string;
 }
 
 export const BRAND: Brand = {
@@ -11,4 +12,5 @@ export const BRAND: Brand = {
   slug: 'sunset',
   cli: 'sunset',
   tagline: 'Agents propose; only humans ship.',
+  emoji: '🌅',
 };

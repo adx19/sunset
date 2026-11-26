@@ -15,7 +15,11 @@ export interface Brand {
   slug: string;
   cli: string;
   tagline: string;
+  /** Prefix of pull request titles. Optional in brand.json. */
+  emoji: string;
 }
+
+const DEFAULT_EMOJI = '✨';
 
 const PACKAGES = ['core', 'cli', 'mcp'] as const;
 const SLUG_RE = /^[a-z][a-z0-9-]*$/;
@@ -38,7 +42,9 @@ export function parseBrand(raw: unknown): Brand {
   }
   if (!SLUG_RE.test(b.slug!)) throw new Error(`brand.json: "slug" must match ${SLUG_RE}`);
   if (!SLUG_RE.test(b.cli!)) throw new Error(`brand.json: "cli" must match ${SLUG_RE}`);
-  return b as Brand;
+  if (b.emoji !== undefined && (typeof b.emoji !== 'string' || b.emoji.trim() === ''))
+    throw new Error('brand.json: "emoji" must be a non-empty string when set');
+  return { ...(b as Brand), emoji: b.emoji ?? DEFAULT_EMOJI };
 }
 
 function renameDeps(deps: unknown, from: string, to: string): unknown {
@@ -69,6 +75,7 @@ export function brandModule(brand: Brand): string {
     '  slug: string;',
     '  cli: string;',
     '  tagline: string;',
+    '  emoji: string;',
     '}',
     '',
     'export const BRAND: Brand = {',
@@ -76,6 +83,7 @@ export function brandModule(brand: Brand): string {
     `  slug: ${sq(brand.slug)},`,
     `  cli: ${sq(brand.cli)},`,
     `  tagline: ${sq(brand.tagline)},`,
+    `  emoji: ${sq(brand.emoji)},`,
     '};',
     '',
   ].join('\n');
