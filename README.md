@@ -36,7 +36,8 @@ npx sunset list
 | `FLAGSMITH_ENVIRONMENT_KEY` | Environment → SDK Keys → client-side key |
 | `FLAGSMITH_SERVER_KEY` | Environment → SDK Keys → server-side key |
 | `FLAGSMITH_PROJECT_ID` | `/project/<id>/…` in the UI URL |
-| `GROQ_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | optional, decision memo LLM (Groq or Ollama) |
+| `GROQ_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | optional, decision memo LLM: Groq `openai/gpt-oss-120b` by default; `--offline` uses Ollama `qwen2.5-coder:7b` |
+| `LLM_TIMEOUT_MS` | optional, default 20000; a CPU-bound local Ollama may need 120000 |
 | `GITHUB_TOKEN` | optional, `gh auth token` |
 
 ## Commands
@@ -91,6 +92,7 @@ KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
 | `maxCiWidth` | 1.0 | CI wider than 100 points → "estimate is imprecise" (warn) |
 | `minDays` / `maxDays` | 7 / 28 | short runtime warns; inconclusive at `maxDays` → KEEP_CONTROL |
 | `primaryMetric` | – | metric name; else the first linked metric with an increase/decrease goal |
+| `simulatedTraffic` | false | the memo states that the traffic is simulated (never changes the verdict) |
 
 ### Limitations
 
@@ -103,6 +105,10 @@ KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
   `(treatment − control) / control`. If the two disagree the verdict stalls (KEEP_RUNNING), it never
   ships. Not yet confirmed against a live lower-is-better result.
 - Small samples give wide intervals; they warn but don't block.
+- **Decision memo:** the LLM writes prose only. Every number in it must appear in the evidence
+  (±0.1, or the same value rounded), the verdict wording must match, and with any caveat it may not
+  call the hypothesis confirmed; otherwise the built-in template is used. Numbers written as words
+  ("seven days") aren't checked.
 
 ## Development
 
