@@ -184,3 +184,17 @@ export function assess(s: ExperimentSnapshot, c: ProjectConfig): Verdict {
     snapshotHash: snapshotHash(s),
   };
 }
+
+// ---------- exit codes ----------
+/**
+ * Process exit codes for `assess` (documented in the README). 1 is reserved for errors, so a
+ * script can tell "can't decide yet" (2) and "data looks wrong" (3) from a failure.
+ */
+export const EXIT_CODES: Readonly<Record<VerdictKind, number>> = {
+  SHIP: 0,
+  KEEP_CONTROL: 0,
+  KEEP_RUNNING: 2,
+  INVESTIGATE: 3,
+};
+export const EXIT_ERROR = 1;
+export const exitCodeFor = (kind: VerdictKind): number => EXIT_CODES[kind];

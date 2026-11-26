@@ -6,6 +6,8 @@ export * from './flagsmith/schemas.js';
 export * from './doctor.js';
 export * from './experiments/summary.js';
 export * from './experiments/list.js';
+export * from './experiments/resolve.js';
+export * from './experiments/refresh.js';
 export * from './verdict/config.js';
 export * from './snapshot/snapshot.js';
 export * from './verdict/stats.js';
