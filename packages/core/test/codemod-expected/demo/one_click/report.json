@@ -25,6 +25,7 @@
       "snippet": "flagsmith.trackEvent('purchase', { value: total });"
     }
   ],
+  "commentsToReview": [],
   "formatting": "detected (single quotes, width 100)",
   "rules": [
     "binding-cleanup",

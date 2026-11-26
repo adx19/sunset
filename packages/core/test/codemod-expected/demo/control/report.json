@@ -25,6 +25,16 @@
       "snippet": "flagsmith.trackEvent('purchase', { value: total });"
     }
   ],
+  "commentsToReview": [
+    {
+      "file": "src/lib/pricing.ts",
+      "line": 3,
+      "text": "Order total. The 1-click variant waives the shipping fee (non-React flag read).",
+      "mentions": [
+        "1-click"
+      ]
+    }
+  ],
   "formatting": "detected (single quotes, width 100)",
   "rules": [
     "binding-cleanup",

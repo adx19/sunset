@@ -13,7 +13,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadRepoProject, runCodemod, type CodemodInput } from '../src/index.js';
+import {
+  DEFAULT_PROJECT_CONFIG,
+  formatStep,
+  loadRepoProject,
+  runCodemod,
+  runVerifyGate,
+  type CodemodInput,
+} from '../src/index.js';
 
 /**
  * Integration: the real demo shop at its `baseline` tag, cleaned up for each possible winner.
@@ -30,6 +37,7 @@ const KEY_TO_VALUE = {
   Variant_1: 'Buy now - free shipping',
   Variant_2: '1-click buy',
 };
+const KEY_TO_NAME = { control: 'control', Variant_1: 'buy_now', Variant_2: 'one_click' };
 const WINNERS = [
   { slug: 'buy_now', key: 'Variant_1' },
   { slug: 'control', key: 'control' },
@@ -112,6 +120,7 @@ describe.skipIf(!hasBaseline())(`sunset-demo at ${REF}`, () => {
           .filter(([k]) => k !== w.key)
           .map(([, v]) => v),
         keyToValue: KEY_TO_VALUE,
+        keyToName: KEY_TO_NAME,
       };
       const { report, changes } = await runCodemod(input, { write: true });
 
@@ -134,10 +143,15 @@ describe.skipIf(!hasBaseline())(`sunset-demo at ${REF}`, () => {
         `${dir}/report.json`,
       );
 
+      // the demo's own checks (typecheck, vitest, build) pass on the cleaned tree
+      const gate = await runVerifyGate(repo, DEFAULT_PROJECT_CONFIG.verify);
+      const tails = gate.steps.flatMap((x) => x.tail).join(String.fromCharCode(10));
+      expect(gate.steps.map(formatStep), tails).not.toContainEqual(expect.stringMatching(/✗/));
+
       // idempotent: a second run finds nothing
       const again = await runCodemod(input, { write: false });
       expect(again.report.sitesFound).toBe(0);
       expect(again.changes).toEqual([]);
-    }, 120_000);
+    }, 300_000);
   }
 });
