@@ -53,6 +53,7 @@ export interface FakeOptions {
 export function fakeFlagsmith(o: FakeOptions = {}) {
   const calls: Call[] = [];
   let state: FlagState = structuredClone(o.state ?? BEFORE);
+  let archived = false;
   const exp = (id: number) => {
     const e = load(id === 2 ? 'clean' : 'srm', 'experiment');
     return id === 2 && o.status ? { ...e, status: o.status } : e;
@@ -106,6 +107,11 @@ export function fakeFlagsmith(o: FakeOptions = {}) {
       };
       return json(state);
     }
+    if (method === 'PATCH' && /^\/api\/v1\/projects\/1\/features\/\d+\/$/.test(path)) {
+      archived = Boolean(body.is_archived);
+      const f = (load('clean', 'experiment') as { feature: Record<string, unknown> }).feature;
+      return json({ default_enabled: true, project: 1, ...f, is_archived: archived });
+    }
     return json({ detail: `unexpected ${method} ${path}` }, 404);
   };
   const client = new FlagsmithClient({
@@ -121,5 +127,6 @@ export function fakeFlagsmith(o: FakeOptions = {}) {
     calls,
     writes: () => calls.filter((c) => c.method !== 'GET'),
     state: () => state,
+    archived: () => archived,
   };
 }
