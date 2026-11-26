@@ -94,6 +94,8 @@ export function rebrand(root: string): string[] {
 
   const corePkgName = String(readJson(join(root, 'packages/core/package.json')).name);
   const oldSlug = /^@([^/]+)\//.exec(corePkgName)?.[1];
+  const cliPkg = readJson(join(root, 'packages/cli/package.json'));
+  const oldCli = Object.keys((cliPkg.bin as Json | undefined) ?? {})[0] ?? brand.cli;
   if (!oldSlug) throw new Error(`packages/core/package.json: unexpected name "${corePkgName}"`);
   const slug = brand.slug;
 
@@ -129,7 +131,8 @@ export function rebrand(root: string): string[] {
     const re = new RegExp(`${escapeRe(README_START)}[\\s\\S]*?${escapeRe(README_END)}`);
     if (!re.test(readme))
       throw new Error(`README.md: missing ${README_START} … ${README_END} block`);
-    write('README.md', readme.replace(re, block));
+    const cmdRe = new RegExp(`\\bnpx ${escapeRe(oldCli)}\\b`, 'g'); // usage lines
+    write('README.md', readme.replace(re, block).replace(cmdRe, `npx ${brand.cli}`));
   }
 
   const ignorePath = join(root, '.gitignore');
