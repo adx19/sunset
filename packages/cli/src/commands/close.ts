@@ -9,8 +9,12 @@ import {
   createLlmClient,
   exitCodeFor,
   flagScopes,
+  findApprovedPlan,
   fmtValue,
+  githubToken,
+  loadCleanupRecord,
   loadConfig,
+  octokitGitHub,
   openAuditLog,
   readKnownIdentities,
   resolveLlmSettings,
@@ -22,6 +26,7 @@ import {
   type AuditLog,
   type ClosePlan,
   type FlagEvaluator,
+  type GitHubApi,
   type LlmClient,
   type ShipResult,
 } from '@sunset/core';
@@ -35,13 +40,25 @@ import {
   type Ask,
 } from '../approve.js';
 import { WIDTH, wrap } from '../render/assess.js';
-import { errorMessage, resolveAndAssess, selectExperiment, type AssessDeps } from './assess.js';
+import { cleanupStatus } from '../render/cleanup.js';
+import {
+  errorMessage,
+  resolveAndAssess,
+  resolveExperiment,
+  selectExperiment,
+  type AssessDeps,
+} from './assess.js';
+import { cleanupApproved } from './clean.js';
 
 export interface CloseOptions {
   dryRun?: boolean;
   offline?: boolean;
   json?: boolean;
   refresh?: boolean;
+  /** App repo for the cleanup (default: config `targetRepo`, else the demo). */
+  repo?: string;
+  /** false (`--no-cleanup`) → stop after the Flagsmith part. */
+  cleanup?: boolean;
 }
 
 export interface CloseDeps extends AssessDeps {
@@ -56,6 +73,8 @@ export interface CloseDeps extends AssessDeps {
   audit?: (plan: ClosePlan) => AuditLog;
   /** Strings kept out of the audit log (keys). */
   secrets?: string[];
+  /** GitHub for the cleanup PR. undefined = no cleanup step (Flagsmith part only). */
+  github?: () => GitHubApi | null;
 }
 
 const line = (c: ReturnType<typeof pc.createColors>) => c.dim('─'.repeat(WIDTH));
@@ -83,9 +102,41 @@ export async function runClose(
     return code;
   };
 
+  const wantCleanup = opts.cleanup !== false && deps.github !== undefined;
+  const cleanup = async (planId: string, experimentId: number) => {
+    const approved = findApprovedPlan(experimentId, { cwd, planId })!;
+    say(line(c));
+    return cleanupApproved(
+      approved,
+      { ...(opts.repo && { repo: opts.repo }), dryRun: Boolean(opts.dryRun) },
+      { cwd, out: say, c, github: deps.github! },
+    );
+  };
+
   try {
+    // 0. Already closed by us? The verdict of a shipped experiment is meaningless (its allocations
+    //    are now 100/0/0), so the approved plan decides; only the code part can still be missing.
+    const exp = await resolveExperiment(query, { json: opts.json }, deps);
+    if (exp.status === 'completed') {
+      const closed = findApprovedPlan(exp.id, { cwd });
+      if (closed) {
+        const record = loadCleanupRecord(closed.plan.id, cwd);
+        say(
+          c.bold(
+            `${exp.name} · flag ${exp.feature.name} · closed: shipped ${closed.plan.winner.slug} on ${(closed.shippedAt ?? closed.approvedAt).slice(0, 10)} (plan ${closed.plan.id})`,
+          ),
+        );
+        json.closed = { planId: closed.plan.id, winner: closed.plan.winner };
+        if (record || !wantCleanup) {
+          say(`Cleanup: ${await cleanupStatus(record, deps.github?.() ?? null)}`);
+          return finish(0);
+        }
+        return finish(await cleanup(closed.plan.id, exp.id));
+      }
+    }
+
     // 1. Verdict, exactly as `assess` computes it (cached results unless --refresh).
-    const a = await resolveAndAssess(query, { refresh: opts.refresh, json: opts.json }, deps);
+    const a = await resolveAndAssess(query, { refresh: opts.refresh, json: opts.json }, deps, exp);
     const { snapshot, verdict } = a;
     const w = verdict.winner
       ? (snapshot.variants.find((v) => v.key === verdict.winner!.key)?.display ??
@@ -138,6 +189,11 @@ export async function runClose(
           variants: snapshot.variants,
           winner,
         }).join('\n'),
+      );
+      say(
+        c.dim(
+          `No approved ${BRAND.name} plan for this experiment, so there is no code cleanup either (it only uses a winner a human approved).`,
+        ),
       );
       say(c.bold('Nothing was changed.'));
       return finish(EXIT_ERROR, { alreadyCompleted: true, state });
@@ -217,8 +273,11 @@ export async function runClose(
     });
     json.result = result;
     say(line(c));
-    say(renderShipResult(plan, result, rel(audit.path), c).join('\n'));
-    return finish(result.ok ? 0 : EXIT_ERROR);
+    say(renderShipResult(plan, result, rel(audit.path), c, wantCleanup).join('\n'));
+    if (!result.ok || !wantCleanup) return finish(result.ok ? 0 : EXIT_ERROR);
+
+    // 7. Code: codemod → verify gate → pull request (human gate #2 = merge).
+    return finish(await cleanup(plan.id, plan.experimentId));
   } catch (e) {
     const msg = errorMessage(e);
     if (opts.json) out(JSON.stringify({ ...json, error: msg, exitCode: EXIT_ERROR }));
@@ -233,6 +292,7 @@ export function renderShipResult(
   r: ShipResult,
   auditPath: string,
   c: ReturnType<typeof pc.createColors>,
+  cleanupFollows = false,
 ): string[] {
   const val = fmtValue(plan.winner.value);
   if (r.ok && r.verify)
@@ -247,9 +307,13 @@ export function renderShipResult(
       ),
       `${plan.experimentName} is completed and ${plan.flag.name} serves ${plan.winner.display} to everyone.`,
       c.dim(`Audit log: ${auditPath}`),
-      c.dim(
-        `Next: code cleanup + pull request (keep ${plan.winner.display}, delete ${plan.losers.map((l) => l.display).join(', ')}).`,
-      ),
+      ...(cleanupFollows
+        ? []
+        : [
+            c.dim(
+              `Next: ${BRAND.cli} clean ${plan.flag.name} (keep ${plan.winner.display}, delete ${plan.losers.map((l) => l.display).join(', ')}, open a pull request).`,
+            ),
+          ]),
     ];
   const variants = [plan.winner, ...plan.losers];
   const out = [
@@ -343,6 +407,10 @@ export async function closeCommand(query: string, opts: CloseOptions): Promise<v
         feature,
       }),
     knownIdentities: () => readKnownIdentities(identitiesFile),
+    github: () => {
+      const t = config.GITHUB_TOKEN ?? githubToken();
+      return t ? octokitGitHub(t) : null;
+    },
     secrets: [
       config.FLAGSMITH_ADMIN_API_KEY,
       config.FLAGSMITH_SERVER_KEY,

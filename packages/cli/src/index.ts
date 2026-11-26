@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { BRAND, loadDotEnv } from '@sunset/core';
 import { doctorCommand } from './commands/doctor.js';
 import { assessCommand } from './commands/assess.js';
+import { cleanCommand, finalizeCommand } from './commands/clean.js';
 import { closeCommand } from './commands/close.js';
 import { initCommand } from './commands/init.js';
 import { listCommand } from './commands/list.js';
@@ -46,7 +47,35 @@ program
   .option('--offline', 'memo prose from a local Ollama instead of Groq')
   .option('--refresh', 'ask Flagsmith to recompute results first (rate-limited; waits up to 90 s)')
   .option('--json', 'verdict, memo, plan and result as JSON on stdout (prompts go to stderr)')
+  .option(
+    '--repo <path>',
+    'app repo to clean up (default: targetRepo in the config, else the demo)',
+  )
+  .option('--no-cleanup', 'stop after the Flagsmith part: no codemod, no pull request')
   .action(closeCommand);
+
+program
+  .command('clean')
+  .description(
+    'Code only, from the approved plan: codemod → typecheck/tests/build → pull request (exit 0 PR opened, 1 gate failed/error)',
+  )
+  .argument('<experiment>', 'experiment id, name or flag name')
+  .option('--plan <id>', 'approved plan to use (default: the latest approved plan)')
+  .option(
+    '--repo <path>',
+    'app repo to clean up (default: targetRepo in the config, else the demo)',
+  )
+  .option('--dry-run', 'run the codemod in memory and print the report; nothing is changed')
+  .action(cleanCommand);
+
+program
+  .command('finalize')
+  .description(
+    'After the cleanup PR is merged: check no code reads the flag, then archive it (exit 0 archived, 2 PR not merged, 1 error)',
+  )
+  .argument('<experiment>', 'experiment id, name or flag name')
+  .option('--plan <id>', 'approved plan to use (default: the latest approved plan)')
+  .action(finalizeCommand);
 
 program
   .command('init')
