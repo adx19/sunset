@@ -39,6 +39,8 @@ export const projectConfigSchema = z
     minDays: count.default(7),
     /** Still inconclusive at this age → KEEP_CONTROL. */
     maxDays: count.default(28),
+    /** The traffic is simulated (demo): the memo says so. Never changes the verdict. */
+    simulatedTraffic: z.boolean().default(false),
   })
   .strict()
   .refine((c) => c.guardrailWarnProbability <= c.guardrailBreachProbability, {

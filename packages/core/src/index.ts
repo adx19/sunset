@@ -14,3 +14,6 @@ export * from './verdict/stats.js';
 export * from './verdict/direction.js';
 export * from './verdict/checks.js';
 export * from './verdict/verdict.js';
+export * from './llm/client.js';
+export * from './plan/index.js';
+export * from './memo/index.js';

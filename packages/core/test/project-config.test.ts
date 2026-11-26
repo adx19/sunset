@@ -28,6 +28,7 @@ describe('project config', () => {
       maxCiWidth: 1,
       minDays: 7,
       maxDays: 28,
+      simulatedTraffic: false,
     });
   });
 
