@@ -25,12 +25,7 @@ export const metricRoleSchema = z.enum(['primary', 'guardrail', 'secondary']);
 export const primaryRuleSchema = z.enum(['config', 'first-goal', 'none']);
 
 const variantStats = z.object({ n: z.number(), mean: z.number(), sum: z.number() });
-/**
- * Per treatment vs control. `chanceToWin` = P(treatment is *better*): the backend flips it for
- * lower-is-better metrics (`MetricSpec.lower_is_better`, PLAN §4). Not observable in the recorded
- * fixtures (the only decrease-side metric, refund_request, has null inference), so it's taken
- * as-is and covered by a synthetic test in the rules.
- */
+/** Per treatment vs control. Sign convention (lower-is-better): see `verdict/direction.ts`. */
 const inference = z
   .object({ lift: z.number(), ciLow: z.number(), ciHigh: z.number(), chanceToWin: z.number() })
   .nullable();
@@ -56,6 +51,8 @@ export const experimentSnapshotSchema = z.object({
       isControl: z.boolean(),
       /** Planned traffic share in percent from `experiment_rollout` (control = 100 − rest); null if unknown. */
       allocation: z.number().nullable(),
+      /** `buy_now` for auto-generated keys (slug of the value), else the key. */
+      slug: z.string(),
       /** `buy_now (Variant_1)` for auto-generated keys, else the key. */
       display: z.string(),
     }),
@@ -176,6 +173,7 @@ export function mapSnapshot(
       optionId: null,
       isControl: true,
       allocation: hasRollout ? 100 - treatmentShare : null,
+      slug: names[CONTROL_KEY]?.slug ?? CONTROL_KEY,
       display: names[CONTROL_KEY]?.display ?? CONTROL_KEY,
     },
     ...e.feature.multivariate_options.map((o) => ({
@@ -184,6 +182,7 @@ export function mapSnapshot(
       optionId: o.id,
       isControl: false,
       allocation: hasRollout ? (alloc.get(o.id) ?? 0) : null,
+      slug: names[o.key]?.slug ?? o.key,
       display: names[o.key]?.display ?? o.key,
     })),
   ];

@@ -8,3 +8,7 @@ export * from './experiments/summary.js';
 export * from './experiments/list.js';
 export * from './verdict/config.js';
 export * from './snapshot/snapshot.js';
+export * from './verdict/stats.js';
+export * from './verdict/direction.js';
+export * from './verdict/checks.js';
+export * from './verdict/verdict.js';
