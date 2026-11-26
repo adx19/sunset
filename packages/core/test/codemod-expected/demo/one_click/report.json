@@ -1,0 +1,40 @@
+{
+  "flagKey": "checkout_button",
+  "winner": {
+    "key": "Variant_2",
+    "value": "1-click buy"
+  },
+  "sitesFound": 4,
+  "sitesHandled": 4,
+  "unhandled": [],
+  "filesChanged": [
+    "src/components/CheckoutButton.tsx",
+    "src/lib/pricing.ts",
+    "src/pages/CheckoutPage.tsx"
+  ],
+  "filesDeleted": [
+    "src/checkout/BuyNowCheckout.tsx",
+    "src/checkout/ClassicCheckout.tsx"
+  ],
+  "linesRemoved": 68,
+  "linesAdded": 3,
+  "keptAnalytics": [
+    {
+      "file": "src/lib/orders.ts",
+      "line": 5,
+      "snippet": "flagsmith.trackEvent('purchase', { value: total });"
+    }
+  ],
+  "formatting": "detected (single quotes, width 100)",
+  "rules": [
+    "binding-cleanup",
+    "dead-files",
+    "if-statement",
+    "jsx-container",
+    "ternary",
+    "unreachable-code",
+    "unused-declarations",
+    "unused-imports",
+    "variant-map"
+  ]
+}

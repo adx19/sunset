@@ -1,0 +1,39 @@
+{
+  "flagKey": "checkout_button",
+  "winner": {
+    "key": "Variant_1",
+    "value": "Buy now - free shipping"
+  },
+  "sitesFound": 4,
+  "sitesHandled": 4,
+  "unhandled": [],
+  "filesChanged": [
+    "src/components/CheckoutButton.tsx",
+    "src/lib/pricing.ts",
+    "src/pages/CheckoutPage.tsx"
+  ],
+  "filesDeleted": [
+    "src/checkout/ClassicCheckout.tsx",
+    "src/checkout/OneClickCheckout.tsx"
+  ],
+  "linesRemoved": 60,
+  "linesAdded": 2,
+  "keptAnalytics": [
+    {
+      "file": "src/lib/orders.ts",
+      "line": 5,
+      "snippet": "flagsmith.trackEvent('purchase', { value: total });"
+    }
+  ],
+  "formatting": "detected (single quotes, width 100)",
+  "rules": [
+    "binding-cleanup",
+    "dead-files",
+    "if-statement",
+    "jsx-container",
+    "ternary",
+    "unused-declarations",
+    "unused-imports",
+    "variant-map"
+  ]
+}
