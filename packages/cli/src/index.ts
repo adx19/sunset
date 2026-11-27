@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { BRAND, loadDotEnv } from '@sunset/core';
 import { doctorCommand } from './commands/doctor.js';
+import { approveCommand, plansCommand } from './commands/approve.js';
 import { assessCommand } from './commands/assess.js';
 import { cleanCommand, finalizeCommand } from './commands/clean.js';
 import { closeCommand } from './commands/close.js';
@@ -53,6 +54,27 @@ program
   )
   .option('--no-cleanup', 'stop after the Flagsmith part: no codemod, no pull request')
   .action(closeCommand);
+
+program
+  .command('approve')
+  .description(
+    'Execute a proposed plan (e.g. from the MCP server): re-check the verdict → you type the winner → ship → verify → cleanup PR (exit 0 shipped, 1 refused/declined/error)',
+  )
+  .argument('<planId>', `plan id, e.g. ${BRAND.slug}-7f3a`)
+  .option('--offline', 'memo prose from a local Ollama instead of Groq')
+  .option('--json', 'plan, drift and result as JSON on stdout (prompts go to stderr)')
+  .option(
+    '--repo <path>',
+    'app repo to clean up (default: targetRepo in the config, else the demo)',
+  )
+  .option('--no-cleanup', 'stop after the Flagsmith part: no codemod, no pull request')
+  .action(approveCommand);
+
+program
+  .command('plans')
+  .description('List saved close plans with their status (pending, approved, expired, stale)')
+  .option('--json', 'machine-readable output')
+  .action(plansCommand);
 
 program
   .command('clean')

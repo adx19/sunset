@@ -15,40 +15,28 @@ import {
   loadCleanupRecord,
   loadConfig,
   octokitGitHub,
-  openAuditLog,
   readKnownIdentities,
   resolveLlmSettings,
   saveMemo,
   savePlan,
   sdkEvaluator,
-  ship,
   writeMemo,
-  type AuditLog,
   type ClosePlan,
-  type FlagEvaluator,
-  type GitHubApi,
   type LlmClient,
   type ShipResult,
 } from '@sunset/core';
 import {
-  approvalGate,
   oneLineJson,
   renderBeforeAfter,
   renderCompactMemo,
   renderSteps,
   terminalAsk,
-  type Ask,
 } from '../approve.js';
 import { WIDTH, wrap } from '../render/assess.js';
 import { cleanupStatus } from '../render/cleanup.js';
-import {
-  errorMessage,
-  resolveAndAssess,
-  resolveExperiment,
-  selectExperiment,
-  type AssessDeps,
-} from './assess.js';
+import { errorMessage, resolveAndAssess, resolveExperiment, selectExperiment } from './assess.js';
 import { cleanupApproved } from './clean.js';
+import { runApprove, type ApproveDeps } from './approve.js';
 
 export interface CloseOptions {
   dryRun?: boolean;
@@ -61,26 +49,12 @@ export interface CloseOptions {
   cleanup?: boolean;
 }
 
-export interface CloseDeps extends AssessDeps {
-  /** null = template memo (say why in `llmUnavailable`). */
-  llm: LlmClient | null;
-  llmUnavailable?: string;
-  /** undefined = no terminal: a live close is refused (there is no --yes). */
-  ask?: Ask;
-  /** Built only when the writes went through (dry runs never touch the SDK). */
-  makeEvaluator: (feature: string) => FlagEvaluator;
-  knownIdentities: () => string[];
-  audit?: (plan: ClosePlan) => AuditLog;
-  /** Strings kept out of the audit log (keys). */
-  secrets?: string[];
-  /** GitHub for the cleanup PR. undefined = no cleanup step (Flagsmith part only). */
-  github?: () => GitHubApi | null;
-}
+export type CloseDeps = ApproveDeps;
 
 const line = (c: ReturnType<typeof pc.createColors>) => c.dim('─'.repeat(WIDTH));
 
 /**
- * `close <experiment>`: assess → memo → plan → gate (type the winner) → ship → verify → summary.
+ * `close <experiment>`: assess → memo → propose (plan) → `runApprove` (gate → ship → verify → cleanup → PR).
  * Exit 0 shipped (or dry run with a plan) · 2 KEEP_RUNNING · 3 INVESTIGATE · 1 error / declined /
  * already completed / ship or verify failed.
  */
@@ -214,70 +188,19 @@ export async function runClose(
       say(`${c.bold('Dry run: nothing was changed.')} Run without --dry-run to approve and ship.`);
       return finish(0);
     }
-    if (!deps.ask) {
-      say(
-        c.red(
-          `Approval needs an interactive terminal (there is no --yes for writes). Nothing was changed.`,
-        ),
-      );
-      return finish(EXIT_ERROR, { approved: false });
-    }
-
-    // 5. Gate #1: the human types the winner.
-    const audit = (
-      deps.audit ??
-      ((p: ClosePlan) =>
-        openAuditLog({
-          planId: p.id,
-          experimentId: p.experimentId,
-          cwd,
-          secrets: deps.secrets ?? [],
-        }))
-    )(plan);
-    const gate = await approvalGate(plan, deps.ask, c);
-    audit.write({
-      action: gate.approved ? 'approve' : 'decline',
-      detail: {
-        typed: gate.typed,
-        expected: plan.winner.slug,
-        verdict: verdict.kind,
-        winner: plan.winner.key,
-        snapshotHash: verdict.snapshotHash,
-        memo: rel(memoPath),
-        plan: rel(planPath),
-      },
-    });
-    json.approved = gate.approved;
-    if (!gate.approved) {
-      say(
-        c.yellow(
-          gate.typed === null
-            ? 'Cancelled. Nothing was changed.'
-            : `"${gate.typed.trim()}" is not "${plan.winner.slug}". Nothing was changed.`,
-        ),
-      );
-      return finish(EXIT_ERROR);
-    }
-    say(c.green(`Approved by ${audit.actor}.`));
-
-    // 6. Ship + verify.
-    const result = await ship(plan, {
-      client: deps.client,
-      audit,
-      evaluator: deps.makeEvaluator(plan.flag.name),
-      knownIdentities: deps.knownIdentities(),
-      config: a.config,
-      cwd,
-      now: () => (deps.now ? deps.now : new Date()),
-      progress: (l) => say(l.startsWith('✓') ? c.green(l) : c.dim(l)),
-    });
-    json.result = result;
-    say(line(c));
-    say(renderShipResult(plan, result, rel(audit.path), c, wantCleanup).join('\n'));
-    if (!result.ok || !wantCleanup) return finish(result.ok ? 0 : EXIT_ERROR);
-
-    // 7. Code: codemod → verify gate → pull request (human gate #2 = merge).
-    return finish(await cleanup(plan.id, plan.experimentId));
+    // 5–7. The same path as `approve <planId>`: gate → ship → verify → cleanup → PR.
+    return finish(
+      await runApprove(
+        plan.id,
+        {
+          ...(opts.repo && { repo: opts.repo }),
+          ...(opts.cleanup === false && { cleanup: false }),
+          ...(opts.json && { json: true }),
+        },
+        deps,
+        { assessed: a, memoPath, json },
+      ),
+    );
   } catch (e) {
     const msg = errorMessage(e);
     if (opts.json) out(JSON.stringify({ ...json, error: msg, exitCode: EXIT_ERROR }));
@@ -365,7 +288,8 @@ export function renderShipResult(
   return out;
 }
 
-export async function closeCommand(query: string, opts: CloseOptions): Promise<void> {
+/** Live dependencies for `close` and `approve` (Flagsmith, LLM, terminal, SDK, GitHub); null = config error (printed). */
+export function liveApproveDeps(opts: { json?: boolean; offline?: boolean }): ApproveDeps | null {
   let client: FlagsmithClient;
   let config: ReturnType<typeof loadConfig>;
   try {
@@ -373,10 +297,12 @@ export async function closeCommand(query: string, opts: CloseOptions): Promise<v
     client = FlagsmithClient.fromConfig(config);
   } catch (e) {
     const msg = errorMessage(e);
-    if (opts.json) process.stdout.write(`${JSON.stringify({ error: msg })}\n`);
+    if (opts.json)
+      process.stdout.write(`${JSON.stringify({ error: msg })}
+`);
     else console.error(pc.red(msg));
     process.exitCode = EXIT_ERROR;
-    return;
+    return null;
   }
   let llm: LlmClient | null = null;
   let llmUnavailable: string | undefined;
@@ -391,7 +317,7 @@ export async function closeCommand(query: string, opts: CloseOptions): Promise<v
   const identitiesFile = resolve(
     config.VERIFY_IDENTITIES_FILE ?? `../${BRAND.slug}-demo/traffic/.identities.json`,
   );
-  process.exitCode = await runClose(query, opts, {
+  return {
     client,
     color: pc.isColorSupported,
     llm,
@@ -418,5 +344,10 @@ export async function closeCommand(query: string, opts: CloseOptions): Promise<v
       config.GROQ_API_KEY ?? '',
       config.GITHUB_TOKEN ?? '',
     ],
-  });
+  };
+}
+
+export async function closeCommand(query: string, opts: CloseOptions): Promise<void> {
+  const deps = liveApproveDeps(opts);
+  if (deps) process.exitCode = await runClose(query, opts, deps);
 }
