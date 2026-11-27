@@ -43,6 +43,8 @@ export interface FakeOptions {
   /** Status per write: `rollout`, `complete`, `flag` (default 200). */
   fail?: Partial<Record<'rollout' | 'complete' | 'flag', number>>;
   status?: string;
+  /** Status of the srm experiment (banner_copy); `status` only changes checkout_button. */
+  srmStatus?: string;
   state?: FlagState;
   /** Overrides experiment 2's hypothesis (user-written text, e.g. a prompt injection). */
   hypothesis?: string;
@@ -58,7 +60,7 @@ export function fakeFlagsmith(o: FakeOptions = {}) {
   let archived = false;
   const exp = (id: number) => {
     const e = load(id === 2 ? 'clean' : 'srm', 'experiment');
-    if (id !== 2) return e;
+    if (id !== 2) return o.srmStatus ? { ...e, status: o.srmStatus } : e;
     return {
       ...e,
       ...(o.status && { status: o.status }),

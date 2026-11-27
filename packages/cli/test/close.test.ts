@@ -171,4 +171,13 @@ describe('close: verdicts that stop', () => {
     expect(r.asked).toEqual([]);
     expect(r.fs.writes()).toEqual([]);
   });
+
+  it('completed elsewhere with no closable verdict → no memo, exit 1, nothing written', async () => {
+    const r = await run('banner_copy', {}, { fake: { srmStatus: 'completed' } });
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/Completed outside SunSet \(no approved plan here\): no verdict/);
+    expect(r.text).not.toMatch(/Decision memo/);
+    expect(existsSync(join(r.cwd, '.sunset', 'memos'))).toBe(false);
+    expect(r.fs.writes()).toEqual([]);
+  });
 });

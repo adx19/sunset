@@ -103,7 +103,9 @@ describe('assess on a completed experiment (no verdict: allocations are 100/0/0 
     };
     expect(await run()).toContain('Cleanup: PR #7 open: https://github.com/acme/shop/pull/7');
     gh.pr.merged = true;
-    expect(await run()).toContain('Cleanup: PR #7 merged; next: npx sunset finalize checkout_button');
+    expect(await run()).toContain(
+      'Cleanup: PR #7 merged; next: npx sunset finalize checkout_button',
+    );
   });
 
   it('completed outside us → no verdict, exit 2', async () => {

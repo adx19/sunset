@@ -125,6 +125,19 @@ export async function runClose(
     );
     for (const n of a.notes) say(c.yellow(n));
 
+    // Completed elsewhere and the stats no longer name a winner (e.g. shipped: allocations 100/0/0):
+    // a memo would explain a meaningless SRM, so stop like `assess` does.
+    if (
+      snapshot.experiment.status === 'completed' &&
+      verdict.kind !== 'SHIP' &&
+      verdict.kind !== 'KEEP_CONTROL'
+    ) {
+      say(
+        `Completed outside ${BRAND.name} (no approved plan here): no verdict, nothing to close. ${c.bold('Nothing was changed.')}`,
+      );
+      return finish(EXIT_ERROR);
+    }
+
     // 2. Memo (LLM prose, code numbers; template on any LLM problem).
     const now = deps.now ?? new Date();
     const memo = await writeMemo({
