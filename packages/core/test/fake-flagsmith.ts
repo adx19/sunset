@@ -44,6 +44,8 @@ export interface FakeOptions {
   fail?: Partial<Record<'rollout' | 'complete' | 'flag', number>>;
   status?: string;
   state?: FlagState;
+  /** Overrides experiment 2's hypothesis (user-written text, e.g. a prompt injection). */
+  hypothesis?: string;
 }
 
 /**
@@ -56,7 +58,12 @@ export function fakeFlagsmith(o: FakeOptions = {}) {
   let archived = false;
   const exp = (id: number) => {
     const e = load(id === 2 ? 'clean' : 'srm', 'experiment');
-    return id === 2 && o.status ? { ...e, status: o.status } : e;
+    if (id !== 2) return e;
+    return {
+      ...e,
+      ...(o.status && { status: o.status }),
+      ...(o.hypothesis !== undefined && { hypothesis: o.hypothesis }),
+    };
   };
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
