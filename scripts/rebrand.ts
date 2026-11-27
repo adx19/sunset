@@ -118,8 +118,8 @@ export function rebrand(root: string): string[] {
     for (const field of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
       if (pkg[field]) pkg[field] = renameDeps(pkg[field], oldSlug, slug);
     }
-    if (name === 'cli') pkg.bin = { [brand.cli]: './dist/index.js' };
-    if (name === 'mcp') pkg.bin = { [`${slug}-mcp`]: './dist/index.js' };
+    if (name === 'cli') pkg.bin = { [brand.cli]: './bin/cli.js' };
+    if (name === 'mcp') pkg.bin = { [`${slug}-mcp`]: './bin/mcp.js' };
     write(file, toJson(pkg));
 
     if (oldSlug !== slug) {

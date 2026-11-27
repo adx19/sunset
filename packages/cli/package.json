@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "bin": {
-    "sunset": "./dist/index.js"
+    "sunset": "./bin/cli.js"
   },
   "files": [
+    "bin",
     "dist"
   ],
   "dependencies": {
