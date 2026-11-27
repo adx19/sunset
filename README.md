@@ -4,180 +4,223 @@
 > Agents propose; only humans ship.
 <!-- brand:end -->
 
-Finishes Flagsmith experiments end to end: deterministic verdict → LLM decision memo → human
-approval → ship the winner via the Flagsmith API → AST codemod removes the losing code → GitHub PR.
+**Everyone automates starting experiments. SunSet automates finishing them: decide, ship, and delete
+the losing code, with a human approving every change.**
 
-> Status: Phase 5 (MCP server, `approve`). Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
+Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
 
-## Why
+<!-- DEMO: replace with the recorded GIF (≤ 15 s) and the video link before submission -->
+> 🎬 Demo GIF (≤ 15 s) and video: _coming with the submission_.
 
-Starting an A/B test is easy. Finishing one (reading the stats, rolling out the winner, deleting the
-losing code and the flag) is manual, so flag debt piles up. Flagsmith's own MCP server deliberately
-keeps write actions away from agents. This tool keeps that stance: agents can only propose; a human
-approves in the terminal and merges the PR.
+## The problem
 
-## Quick start
+- Finishing an A/B test is manual: read the stats, roll out the winner, complete the experiment, set the flag default, delete the losing code, archive the flag.
+- Flagsmith's results page tells you to "Consider rolling out" the winner, and then you do it all by hand.
+- So experiments stay "running" for months and flag debt piles up in the code.
+- Flagsmith's own MCP server is read-only by design: agents can't safely ship.
+- SunSet does the whole finish, and an agent can only *propose* it. A human approves.
 
-```sh
-docker compose -f infra/docker-compose.yml up -d   # Flagsmith v2.294.0 on http://localhost:8000
-cp .env.example .env                               # fill in keys (see Configuration)
-npm install
-npm run build
-npx sunset doctor
-npx sunset list
+## How it works
+
+```mermaid
+flowchart LR
+  A[assess<br/>deterministic verdict] --> M[memo<br/>LLM prose, validated]
+  M --> G1{{approve<br/>human types the winner}}
+  G1 --> S[ship<br/>rollout → complete → default]
+  S --> V[verify<br/>100 identities via SDK]
+  V --> C[codemod<br/>ts-morph removes losers]
+  C --> VG[verify gate<br/>typecheck · tests · build]
+  VG --> PR[pull request]
+  PR --> G2{{merge<br/>human gate #2}}
+  G2 --> F[finalize<br/>archive the flag]
 ```
 
-## Use SunSet from your AI agent
+`npx sunset close <experiment>` runs everything up to the PR; `npx sunset finalize <experiment>`
+archives the flag once you've merged it. An AI agent can do the first two steps through the MCP
+server and hand you a plan ID. Only `npx sunset approve <planId>`, run by a human, ships it.
+
+## Safety model
+
+- **Deterministic verdicts.** Code applies fixed rules to Flagsmith's own statistics. The same data and config always give the same verdict and the same hash. The LLM never decides.
+- **LLM prose only, validated.** Code renders every number. The LLM writes four prose fields, and every number in them must appear in the evidence. They must also agree with the verdict and can't call a hypothesis "confirmed" while any caveat stands. Otherwise SunSet uses the template.
+- **Two human gates.** (1) You type the winner's name in a terminal (no `--yes`, and it refuses without a TTY). (2) You merge the pull request.
+- **No MCP write tools.** The MCP server has four tools: list, assess, propose and get plan. None of them can write to Flagsmith, git or GitHub.
+- **Staleness check.** Before the first write, SunSet re-reads the snapshot and flag state. If the verdict, winner, flag state or status changed, it stops. Plans expire after 30 minutes.
+- **Post-ship verification.** 100 identities are evaluated with the server SDK, and every one must get the winner. A mismatch is a loud failure.
+- **Audit log.** `.sunset/audit.jsonl` records every approval (with what was typed), every write (path, body, HTTP status, state after) and every verification. Keys are scrubbed. The log is included in the PR.
+
+## Quickstart
+
+You need Node 20+, Docker, git and, to open the PR, the GitHub CLI (`gh auth login`) or a token.
+Optional: a Groq API key for the memo (it falls back to a template without one).
+
+### 1. Clone both repos side by side
+
+To get the cleanup PR, **fork** `sunset-demo` first and clone your fork. Without a fork you can
+still preview the code cleanup as a dry run (step 7).
 
 ```sh
-npm run build
-npx sunset mcp install --client claude-code   # prints the command below with your absolute path
+git clone https://github.com/adx19/sunset.git
+git clone https://github.com/<you>/sunset-demo.git     # your fork (or adx19/sunset-demo)
+```
+
+`sunset-demo`'s `main` already contains our merged cleanup PRs. The `baseline` tag is the shop
+*before* the experiment was finished. Start from it:
+
+```sh
+cd sunset-demo
+git reset --hard baseline
+git push --force origin main     # fork only: your PR will target this main
+cd ..
+```
+
+### 2. Start Flagsmith (v2.294.0, pinned) and set it up once
+
+```sh
+docker compose -f sunset/infra/docker-compose.yml up -d   # wait until http://localhost:8000 loads
+```
+
+The stack uses ports 8000/8001 and a container named `flagsmith_postgres`. Stop any other Flagsmith
+first. Then, in http://localhost:8000:
+
+1. **Sign up** (the first user becomes the admin). Create an organisation and a project. It comes with a *Development* environment, which is the one used below.
+2. **Warehouse:** Environment Settings → Warehouse → *Flagsmith database (PostgreSQL)*, events URL `http://localhost:8000/api/`.
+3. **Metrics:** create `purchase` (event `purchase`, occurrence, direction up) and `refund_request` (event `refund_request`, occurrence, direction down).
+4. **Flag:** create `checkout_button` with the value `Checkout`. Then use *Create A/B/n Test* to add two variations **in this order**: `Buy now - free shipping`, then `1-click buy`. Keep the auto-generated keys `Variant_1` and `Variant_2`. The demo code compares these exact values.
+5. **Experiment** on `checkout_button`. Setup: any name, plus a hypothesis (required). Rollout: 100% of identities, equal split. Measurement: link `purchase` **first** (it becomes the primary metric) and set it to increase. Link `refund_request` as a guardrail that should not increase. Then **Launch**.
+6. **Keys:** Organisation Settings → API Keys → create an *admin* key. Development → SDK Keys → copy the client-side key and create a server-side key. Note the project ID in the URL (`/project/<id>/…`).
+
+### 3. Configure, build, check
+
+macOS / Linux:
+
+```sh
+cd sunset
+cp .env.example .env                      # fill in the keys from step 2.6
+cp ../sunset-demo/.env.example ../sunset-demo/.env   # VITE_FLAGSMITH_ENVIRONMENT_KEY + FLAGSMITH_SERVER_KEY
+npm install && npm run build
+npm --prefix ../sunset-demo install
+npx sunset doctor                         # all checks must pass
+```
+
+Windows (PowerShell):
+
+```powershell
+cd sunset
+Copy-Item .env.example .env
+Copy-Item ..\sunset-demo\.env.example ..\sunset-demo\.env
+npm install; npm run build
+npm install --prefix ..\sunset-demo
+npx sunset doctor
+```
+
+Run `npx sunset` from the `sunset` folder: it reads `.env` and `sunset.config.json` from there. The
+committed config is already set up for the demo (`simulatedTraffic: true`), so you don't need
+`npx sunset init` here (it would refuse to overwrite it). Optional shortcut:
+`npm link -w packages/cli` lets you type `sunset …` instead of `npx sunset …`.
+
+### 4. Send simulated traffic
+
+```sh
+npm --prefix ../sunset-demo run simulate               # 1500 identities, "SIMULATED TRAFFIC"
+```
+
+### 5. Assess
+
+```sh
+npx sunset list
+npx sunset assess checkout_button --refresh             # → SHIP buy_now (exit 0)
+```
+
+### 6. Close (ship + cleanup PR)
+
+```sh
+npx sunset close checkout_button
+```
+
+Read the memo and the before → after table, then type `buy_now`. SunSet ships the winner, verifies
+100/100 identities, removes the losing code on a branch, runs typecheck/tests/build and opens a PR on
+your fork. Review it, merge it, then:
+
+```sh
+npx sunset finalize checkout_button                     # no code reads the flag → archive it
+```
+
+### 7. No fork / no GitHub?
+
+```sh
+npx sunset close checkout_button --dry-run              # memo + plan, nothing changed
+npx sunset close checkout_button --no-cleanup           # ship + verify, no code changes
+npx sunset clean checkout_button --dry-run              # then: codemod preview of the approved plan, no branch/PR
+```
+
+`--offline` uses a local Ollama (`qwen2.5-coder:7b`) for the memo instead of Groq.
+
+## Commands and exit codes
+
+| Command | What it does | Exit codes |
+|---|---|---|
+| `npx sunset doctor [--json]` | Env vars, Flagsmith API, keys, experiments access, warehouse, Node | 0 all pass · 1 a check failed |
+| `npx sunset list [--json]` | Experiments with status, primary metric, enrolled, leading variant | 0 · 1 error |
+| `npx sunset init [--force]` | Writes `sunset.config.json` with the default thresholds | 0 written · 1 exists |
+| `npx sunset assess <experiment> [--refresh] [--json]` | Deterministic verdict, read-only | 0 SHIP/KEEP_CONTROL · 2 KEEP_RUNNING · 3 INVESTIGATE · 1 error |
+| `npx sunset close <experiment> [--dry-run] [--offline] [--refresh] [--json] [--repo <path>] [--no-cleanup]` | Memo → plan → you type the winner → ship → verify → cleanup PR | 0 shipped + verified (or dry run) · 2/3 verdict not closable · 1 error/declined/completed |
+| `npx sunset approve <planId> [--offline] [--json] [--repo <path>] [--no-cleanup]` | Executes a proposed plan (e.g. from an agent): re-check → you type the winner → ship → verify → PR | 0 shipped · 1 refused/declined/error |
+| `npx sunset plans [--json]` | Saved plans: pending, approved, expired, stale | 0 · 1 error |
+| `npx sunset clean <experiment> [--plan <id>] [--repo <path>] [--dry-run]` | Code only, from the approved plan: codemod → verify gate → PR | 0 PR opened (or dry run) · 1 gate failed/error |
+| `npx sunset finalize <experiment> [--plan <id>]` | After the PR is merged: re-scan finds no reads → archive the flag | 0 archived · 2 PR not merged · 1 error |
+| `npx sunset mcp install [--client claude-code\|cursor\|vscode]` | Prints how to register the MCP server (changes nothing) | 0 · 1 unknown client |
+
+`<experiment>` is an id, a name or a flag name (ambiguous → you pick in a terminal, or an error with
+`--json`). `--json` prints one JSON document on stdout; prompts and progress go to stderr.
+Results are cached. `--refresh` asks Flagsmith to recompute them (rate-limited to about once per
+5 min per experiment; when it's too soon, the cached results are used and labelled).
+
+**What `close` writes, in the order Flagsmith v2.294 forces:**
+`PATCH …/experiments/{id}/rollout/` (cohort → winner 100%) → `POST …/experiments/{id}/complete/` →
+`PATCH /api/__future__/environments/{env}/features/{id}/` (environment default → winner 100%).
+Writes are never retried, and nothing is rolled back. On a failure `close` prints what went
+through, the failed request, the current state and the manual fix. An experiment that is already
+completed is not "rescued": `close` shows which scopes don't serve the winner yet and how to fix them
+in the UI, then changes nothing.
+
+Local files: `.sunset/snapshots/`, `memos/`, `plans/` (30-min expiry), `prs/`, `audit.jsonl`.
+
+## Use SunSet from your AI agent (MCP)
+
+```sh
+npx sunset mcp install --client claude-code   # prints the exact command with your absolute path
 claude mcp add sunset -- node <repo>/packages/mcp/dist/index.js
 ```
 
-Then ask: _"Which of my Flagsmith experiments are ready to close?"_ The server reads `.env` from this
-repo (env vars set by the client win), so no keys go into the client config. Cursor / VS Code: `--client cursor|vscode` prints their JSON.
+Cursor / VS Code: `--client cursor|vscode` prints the JSON for `.cursor/mcp.json` /
+`.vscode/mcp.json`. The server reads `.env` from this repo (env vars set by the client win), so no
+keys go into the client config.
 
-**Safety model: agents propose, only humans ship.** The server has four tools:
+Then ask: _"Which of my Flagsmith experiments are ready to close?"_ The tools are
 `sunset_list_experiments`, `sunset_assess_experiment`, `sunset_get_plan` (read-only) and
-`sunset_propose_close`, which saves a plan and runs the codemod as an in-memory dry run (no Flagsmith
-write, no file, branch or PR). There is no ship/apply tool, the same choice Flagsmith made for its own
-MCP server. Every proposal ends with `sunset approve <planId>` (expires in 30 min), which a human runs
-in a terminal: it re-checks the data (refuses if the verdict changed), asks you to type the winner,
-then ships, verifies, cleans up and opens the PR. Experiment names, hypotheses and metric names are
-returned in fenced `data` blocks and the agent is told to treat them as data, not instructions.
+`sunset_propose_close`. That last one saves a plan and runs the codemod as an in-memory dry run (no
+Flagsmith write, no file, branch or PR). Every proposal ends with
+`npx sunset approve <planId>` (expires in 30 min). A human runs it in a terminal: it re-checks the
+data (and refuses if the verdict changed), asks you to type the winner, then ships, verifies, cleans
+up and opens the PR. Experiment names, hypotheses and metric names come back in fenced `data`
+blocks, and the agent is told to treat them as data, not instructions.
 
-## Configuration
+## Verdict rules and thresholds
 
-| Variable | Where to get it |
+Precedence: **INVESTIGATE → KEEP_RUNNING → SHIP → KEEP_CONTROL**. Missing or odd data always leads
+away from SHIP.
+
+| Verdict | When |
 |---|---|
-| `FLAGSMITH_API_URL` | `http://localhost:8000/api/v1/` |
-| `FLAGSMITH_ADMIN_API_KEY` | Organisation Settings → API Keys → admin key |
-| `FLAGSMITH_ENVIRONMENT_KEY` | Environment → SDK Keys → client-side key |
-| `FLAGSMITH_SERVER_KEY` | Environment → SDK Keys → server-side key |
-| `FLAGSMITH_PROJECT_ID` | `/project/<id>/…` in the UI URL |
-| `GROQ_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | optional, decision memo LLM: Groq `openai/gpt-oss-120b` by default; `--offline` uses Ollama `qwen2.5-coder:7b` |
-| `LLM_TIMEOUT_MS` | optional, default 20000; a CPU-bound local Ollama may need 120000 |
-| `VERIFY_IDENTITIES_FILE` | optional, `{"identities": [...]}` from the demo traffic simulator; default `../sunset-demo/traffic/.identities.json` |
-| `GITHUB_TOKEN` | optional, `gh auth token` |
+| `INVESTIGATE` | sample ratio mismatch (χ² p < `srmPValue`, computed by SunSet), quarantined share > `maxQuarantinedShare`, or the would-be winner breaks a guardrail |
+| `KEEP_RUNNING` | no results yet, a variant below the sample minimums, or inconclusive and younger than `maxDays` |
+| `SHIP <variant>` | primary metric chance to win ≥ `shipProbability`, 95% CI excludes 0 in the good direction, no guardrail breached |
+| `KEEP_CONTROL` | every variant ≤ `controlWinsProbability`, or still inconclusive after `maxDays` (simplest code wins) |
 
-## Commands
-
-| Command | What it does |
-|---|---|
-| `sunset doctor [--json]` | Checks env vars, Flagsmith API, keys, experiments access, warehouse and Node |
-| `sunset list [--json]` | Experiments with status, primary metric, enrolled identities and the leading variant |
-| `sunset init [--force]` | Writes `sunset.config.json` with the default verdict thresholds |
-| `sunset assess <experiment> [--refresh] [--json]` | Deterministic verdict for one experiment (read-only) |
-| `sunset close <experiment> [--dry-run] [--offline] [--refresh] [--json] [--repo <path>] [--no-cleanup]` | Memo → plan → you approve → ship the winner in Flagsmith → verify → code cleanup PR |
-| `sunset clean <experiment> [--plan <id>] [--repo <path>] [--dry-run]` | Code only, from the approved plan: codemod → typecheck/tests/build → pull request |
-| `sunset finalize <experiment> [--plan <id>]` | After the PR is merged: no code reads the flag any more → archive it in Flagsmith |
-| `sunset approve <planId> [--offline] [--json] [--repo <path>] [--no-cleanup]` | Executes a proposed plan (e.g. from an agent): re-check → you type the winner → ship → verify → cleanup PR |
-| `sunset plans [--json]` | Saved plans with their status (pending, approved, expired, stale) |
-| `sunset mcp install [--client claude-code\|cursor\|vscode]` | Prints how to register the MCP server (changes nothing) |
-
-### `sunset assess`
-
-`<experiment>` is an id, a name or a flag name. If several match, you pick one (in a terminal) or it
-fails and lists them (non-interactive / `--json`).
-
-- Reads the **cached** results by default. `--refresh` asks Flagsmith to recompute, then waits up to
-  90 s for a new `as_of`. Refresh is rate-limited per experiment (~5 min): on "too soon" it uses the
-  cached results and prints "results as of …".
-- Prints the scorecard, guardrails, every check (✓ pass · ⚠ warn · ✗ fail · – skip, measured vs
-  threshold), the verdict and a text preview of what `close` would do. Nothing is changed.
-- Saves the snapshot to `.sunset/snapshots/<id>-<timestamp>.json`.
-- `--json` prints `{ verdict, snapshot }`, validated by `assessmentSchema` (exported from
-  `@sunset/core` with `verdictSchema` and `experimentSnapshotSchema`). Errors: `{ "error": "…" }`.
-
-**Exit codes** (same with `--json`):
-
-| Code | Meaning |
-|---|---|
-| 0 | `SHIP <variant>` or `KEEP_CONTROL`: a decision is ready |
-| 2 | `KEEP_RUNNING`: not enough data or inconclusive |
-| 3 | `INVESTIGATE`: sample ratio mismatch, quarantine, or the winner breaks a guardrail |
-| 1 | error (unknown/ambiguous experiment, bad config, Flagsmith unreachable) |
-
-### `sunset close`
-
-Finishes an experiment whose verdict is `SHIP` or `KEEP_CONTROL`. The order is fixed:
-
-1. **Verdict**: same as `assess` (cached results; `--refresh` to recompute).
-2. **Decision memo**: code renders every number; the LLM (Groq, or Ollama with `--offline`) writes
-   only the prose, which is validated (see Limitations). On any LLM problem the template is used and
-   one dim line says why. Saved to `.sunset/memos/<id>-<timestamp>.md`.
-3. **Plan**: reads the flag's live state, shows **before → after** per scope (environment default,
-   experiment cohort) and the numbered steps with the exact API calls. Saved to
-   `.sunset/plans/<id>.json`; it expires after 30 minutes. `--dry-run` stops here.
-4. **Approval**: you **type the winner** (e.g. `buy_now`). Anything else or Ctrl+C → "Nothing was
-   changed". There is no `--yes`, and without a terminal `close` refuses.
-5. **Ship** (the order Flagsmith v2.294 forces):
-   - *freeze*: re-reads the snapshot and the flag; stops before any write if the snapshot hash, the
-     flag state or the experiment status changed since you approved;
-   - `PATCH …/experiments/{id}/rollout/`: the experiment cohort → winner 100%;
-   - `POST …/experiments/{id}/complete/`, right after. The second or so between the two can
-     record a handful of extra exposures, all for the winner;
-   - `PATCH /api/__future__/environments/{env}/features/{id}/`: environment default → winner 100%
-     (PATCH, never PUT; every option listed once).
-6. **Verify**: evaluates the flag with the server key for 50 random identities (transient, not
-   stored) + up to 50 simulated ones. All must get the winner's value: "✓ 100/100 identities now get
-   buy_now". Any mismatch is a loud failure listing the identities and the flag's state.
-
-Writes are never retried and nothing is rolled back (`complete` can't be undone): on a failure,
-`close` prints what went through, the failed request, the current state and the manual fix.
-
-**Already completed experiments** are not "rescued": Flagsmith rejects a rollout after `complete`
-and its API can't change the experiment's segment override. `close` shows which scopes don't serve
-the winner yet, the fix in the Flagsmith UI, changes nothing and exits 1.
-
-**Audit log** `.sunset/audit.jsonl`: one line per approval/decline (with what was typed), freeze,
-write (method, path with the environment key as `{env}`, body, HTTP status, flag state after) and
-verification. Keys are never written.
-
-| Exit | Meaning |
-|---|---|
-| 0 | shipped and verified, or `--dry-run` with a plan |
-| 2 / 3 | verdict `KEEP_RUNNING` / `INVESTIGATE`: memo only, nothing changed |
-| 1 | error, declined, already completed, a write or the verification failed |
-
-`--json` prints `{ dryRun, verdict, memo, plan, approved, result, exitCode }` on stdout; prompts and
-progress go to stderr.
-
-### Code cleanup (`close` step 7, `sunset clean`, `sunset finalize`)
-
-The winner always comes from the **approved plan** (`.sunset/plans/<id>.json` with an `approve`
-entry in the audit log), never from a new assessment: after a ship the experiment's allocations are
-100/0/0, so re-assessing would be meaningless. `assess` on a completed experiment prints
-"Closed: shipped buy_now on <date> (plan <id>)" and the cleanup status (exit 0), or "Completed
-outside SunSet: no verdict" (exit 2). No approved plan → `clean` refuses.
-
-1. **Preconditions** in the app repo (`--repo`, else `targetRepo`, else `../sunset-demo`): clean
-   tree, a GitHub `origin`, on the default branch and level with origin.
-2. **Codemod** (ts-morph, the repo's tsconfig) on branch `sunset/<flag>-ship-<winner>`: resolves
-   every read of the flag (`useExperiment`, `getExperimentFlag`, `getValue`, `hasFeature`,
-   `getAllFlags()[k]`, `useFlags([k])`, bindings and destructuring) to the winner; keeps the live
-   branch of `if`/ternary/`&&`/`switch`, indexes variant maps (by key or value), removes exposure
-   calls and what this made unused (bindings, imports, declarations, files under `src/`). Prettier
-   on touched files only. Anything it doesn't understand is **reported with file:line, never
-   edited**. `trackEvent` conversions are kept and listed. Comments that still mention a removed
-   variant are listed as **comments to review** (never rewritten).
-3. **Verify gate**: `verify.commands` from `sunset.config.json` (default `npm run typecheck`,
-   `npm test -- --run`, `npm run build`, `verify.timeoutSec` 300). The first failure stops it:
-   **no PR**, the commit stays on the local branch, the output tail is shown.
-4. **Pull request**: one commit (the repo's git identity), push, labels `sunset` and
-   `experiment-cleanup`, body (rendered to `.sunset/prs/<plan>.md` first): verdict, evidence,
-   Flagsmith writes + "100/100 verified", cleanup summary, comments to review, gate timings, audit
-   trail, the memo. Merging it is human gate #2. GitHub token: `GITHUB_TOKEN`, else `gh auth token`.
-5. **`finalize`**: PR not merged → exit 2. Merged → pulls the default branch (`--ff-only`), re-scans
-   it (must find 0 reads, else exit 1), archives the flag (`PATCH projects/{pid}/features/{id}/`
-   `{"is_archived": true}`) and prints the time saved (the manual path is an estimate).
-
-### Verdict rules
-
-Pure and deterministic: the same snapshot and config give the same verdict and `snapshotHash`. Any
-missing or odd data leads away from SHIP. Precedence: INVESTIGATE → KEEP_RUNNING → SHIP →
-KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
+Each verdict comes with 9 checks (pass/warn/fail/skip, measured vs threshold): results-available,
+srm, quarantine, sample-size, primary-winner, precision, control-wins, guardrails, duration.
+Thresholds live in `sunset.config.json`:
 
 | Key | Default | Used by |
 |---|---|---|
@@ -187,39 +230,66 @@ KEEP_CONTROL. Thresholds live in `sunset.config.json` (`sunset init`):
 | `maxQuarantinedShare` | 0.01 | identities that saw several variants |
 | `minIdentitiesPerVariant` / `minConversionsPerVariant` | 50 / 5 | below → KEEP_RUNNING |
 | `guardrailBreachProbability` / `guardrailWarnProbability` | 0.95 / 0.80 | P(worse) on a guardrail |
-| `requireGuardrailData` | false | guardrail without enough data blocks SHIP |
+| `requireGuardrailData` | false | a guardrail without enough data blocks SHIP |
 | `maxCiWidth` | 1.0 | CI wider than 100 points → "estimate is imprecise" (warn) |
 | `minDays` / `maxDays` | 7 / 28 | short runtime warns; inconclusive at `maxDays` → KEEP_CONTROL |
 | `primaryMetric` | – | metric name; else the first linked metric with an increase/decrease goal |
-| `simulatedTraffic` | false | the memo states that the traffic is simulated (never changes the verdict) |
+| `simulatedTraffic` | false | the memo says the traffic is simulated (never changes the verdict) |
 | `targetRepo` | `../sunset-demo` | app repo the cleanup works on (relative to the config file) |
 | `verify.commands` / `verify.timeoutSec` | typecheck, test, build / 300 | the verify gate before a PR |
 
-### Limitations
+## Supported code patterns and limitations
 
-- **SRM is computed by SunSet** (chi-squared of results per variant vs the rollout allocations):
-  Flagsmith returns no SRM p-value for experiments created in the UI.
-- With 2+ treatments the best one by chance to win is the candidate, with **no multiple-comparison
-  correction**.
-- Flagsmith has no "primary metric" marker; set `primaryMetric` if link order isn't right.
-- For lower-is-better metrics, chance to win is taken as P(better) and lift/CI as raw
-  `(treatment − control) / control`. If the two disagree the verdict stalls (KEEP_RUNNING), it never
-  ships. Not yet confirmed against a live lower-is-better result.
-- Small samples give wide intervals; they warn but don't block.
-- **Decision memo:** the LLM writes prose only. Every number in it must appear in the evidence
-  (±0.1, or the same value rounded), the verdict wording must match, and with any caveat it may not
-  call the hypothesis confirmed; otherwise the built-in template is used. Numbers written as words
-  ("seven days") aren't checked.
-- **Codemod:** TS/JS + React; string flag values only. A comparison with a literal that isn't a
-  variant value or key is refused (a typo stays unhandled). Values passed to functions, stored in
-  state/objects or passed as props are reported, not edited. Exported bindings are never removed.
+The codemod (ts-morph) resolves every read of the flag to the winner:
+`useExperiment(k)` / `getExperimentFlag(k)` / `getFlag(k)` (`.value`, `.variant`, `.enabled`),
+`getValue(k)`, `hasFeature(k)`, `getAllFlags()[k]`, `useFlags([k]).k`, plus const bindings and
+destructuring. It keeps the live branch of `if`, ternaries (JSX too), `&&` and `switch`, and indexes
+variant maps (`variants[value]`). It then removes exposure calls and whatever that made unused:
+bindings, imports, declarations and files under `src/`. `trackEvent` conversions are kept and
+listed. Comments that still name a removed variant are listed for review and never rewritten.
+**Anything it doesn't understand is reported with file:line and never edited.**
+
+Limitations:
+
+- **TS/JS (+ React) only**, string flag values only. Values passed to functions, stored in state or objects, or passed as props are reported, not edited. Exported bindings are never removed.
+- **Multiple comparisons:** with 2+ treatments the best by chance to win is the candidate, with no multiple-comparison correction.
+- **Rollout → complete window:** for the second or so between the rollout PATCH and complete, a handful of extra exposures can be recorded, all for the winner.
+- **No automatic rollback:** `complete` can't be undone. A failed step stops and prints the manual fix.
+- SRM is computed by SunSet, because Flagsmith returns none for experiments created in the UI. Flagsmith has no "primary metric" marker, so set `primaryMetric` if the link order is wrong.
+- For lower-is-better metrics, chance to win is P(better) and lift/CI are raw `(t − c) / c`. If they disagree, the verdict stalls (KEEP_RUNNING) and never ships. This isn't confirmed yet against a live lower-is-better result.
+- Memo numbers written as words ("seven days") aren't checked.
+
+## Built with
+
+- Self-hosted **Flagsmith v2.294.0** with **Experimentation** (events in its own Postgres)
+- Flagsmith **Admin API** (experiments, results, rollout, complete, metrics, features) and the **experimental flag API** (`/api/__future__/…/features/{id}/`)
+- Flagsmith **SDKs**: `@flagsmith/nodejs` (post-ship verification, traffic simulator) and `@flagsmith/flagsmith` React (demo shop)
+- **TypeScript** (strict, ESM), npm workspaces, commander + @clack/prompts, zod, vitest
+- **ts-morph** (codemod), Prettier, simple-git + Octokit (PRs)
+- **MCP TypeScript SDK** (propose-only server)
+- **Groq** (`openai/gpt-oss-120b`) or **Ollama** (`qwen2.5-coder:7b`, `--offline`) through the OpenAI SDK
+
+## Configuration
+
+| Variable | Where to get it |
+|---|---|
+| `FLAGSMITH_API_URL` | `http://localhost:8000/api/v1/` (keep the trailing slash) |
+| `FLAGSMITH_ADMIN_API_KEY` | Organisation Settings → API Keys → admin key |
+| `FLAGSMITH_ENVIRONMENT_KEY` | Development → SDK Keys → client-side key |
+| `FLAGSMITH_SERVER_KEY` | Development → SDK Keys → server-side key |
+| `FLAGSMITH_PROJECT_ID` | `/project/<id>/…` in the UI URL |
+| `GROQ_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | optional, memo LLM (Groq by default) |
+| `LLM_TIMEOUT_MS` | optional, default 20000; a CPU-bound Ollama may need 120000 |
+| `VERIFY_IDENTITIES_FILE` | optional, default `../sunset-demo/traffic/.identities.json` |
+| `GITHUB_TOKEN` | optional, else `gh auth token` |
 
 ## Development
 
 ```sh
-npm run build     # tsc -b (project references)
-npm test          # vitest
-npm run rebrand   # propagate brand.json everywhere
+npm run build       # tsc -b (project references)
+npm test            # vitest
+npm run typecheck   # also scripts/
+npm run rebrand     # brand.json → everywhere
 ```
 
 ## License
