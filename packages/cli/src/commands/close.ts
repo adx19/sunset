@@ -180,7 +180,7 @@ export async function runClose(
     json.planPath = rel(planPath);
     say(renderBeforeAfter(plan, c).join('\n'));
     say('');
-    say(renderSteps(plan, c).join('\n'));
+    say(renderSteps(plan, c, { command: 'close', cleanup: wantCleanup }).join('\n'));
     say(c.dim(`Plan ${plan.id}: ${rel(planPath)} (expires ${plan.expiresAt})`));
     say(line(c));
 

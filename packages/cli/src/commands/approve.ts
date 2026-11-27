@@ -161,7 +161,7 @@ export async function runApprove(
       say(line(c));
       say(renderBeforeAfter(plan, c).join('\n'));
       say('');
-      say(renderSteps(plan, c).join('\n'));
+      say(renderSteps(plan, c, { command: 'approve', cleanup: wantCleanup }).join('\n'));
       say(c.dim(`Plan ${plan.id} (expires ${plan.expiresAt})`));
       say(line(c));
     }

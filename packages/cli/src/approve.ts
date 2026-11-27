@@ -72,10 +72,17 @@ export const oneLineJson = (b: unknown): string =>
   JSON.stringify(b, null, 1).replace(/\n\s*/g, ' ');
 const shortBody = (b: unknown) => (b === undefined ? '' : ` ${oneLineJson(b)}`);
 
-/** Numbered steps: what runs now (Phase 3) and what comes later. */
-export function renderSteps(plan: ClosePlan, c: Colors): string[] {
-  const now = plan.steps.filter((s) => s.phase <= 3);
-  const later = plan.steps.filter((s) => s.phase > 3);
+/**
+ * Numbered steps of `command` (close/approve). With the cleanup on, every step runs in this command;
+ * with `--no-cleanup` (or no GitHub) the code steps are listed as "later".
+ */
+export function renderSteps(
+  plan: ClosePlan,
+  c: Colors,
+  opts: { command: 'close' | 'approve'; cleanup: boolean },
+): string[] {
+  const now = plan.steps.filter((s) => opts.cleanup || s.phase <= 3);
+  const later = plan.steps.filter((s) => !opts.cleanup && s.phase > 3);
   const step = (s: PlanStep, dim: boolean) => {
     const lines = [
       ...wrap(`${s.n}. ${s.description}`, WIDTH - 2, '     ').map((x) => `  ${x}`),
@@ -91,11 +98,13 @@ export function renderSteps(plan: ClosePlan, c: Colors): string[] {
     return dim ? lines.map((l) => c.dim(l)) : lines;
   };
   return [
-    c.bold(`What ${BRAND.cli} close does now`),
+    c.bold(`What ${BRAND.cli} ${opts.command} does`),
     ...now.flatMap((s) => step(s, false)),
     ...(later.length
       ? [
-          c.dim('Later (code cleanup + pull request; not run by this command yet)'),
+          c.dim(
+            `Later (code cleanup + pull request; not run now: \`${BRAND.cli} clean ${plan.flag.name}\`)`,
+          ),
           ...later.flatMap((s) => step(s, true)),
         ]
       : []),
