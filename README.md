@@ -7,7 +7,7 @@
 Finishes Flagsmith experiments end to end: deterministic verdict → LLM decision memo → human
 approval → ship the winner via the Flagsmith API → AST codemod removes the losing code → GitHub PR.
 
-> Status: Phase 2 (verdict engine + `assess`). Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
+> Status: Phase 5 (MCP server, `approve`). Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
 
 ## Why
 
@@ -26,6 +26,26 @@ npm run build
 npx sunset doctor
 npx sunset list
 ```
+
+## Use SunSet from your AI agent
+
+```sh
+npm run build
+npx sunset mcp install --client claude-code   # prints the command below with your absolute path
+claude mcp add sunset -- node <repo>/packages/mcp/dist/index.js
+```
+
+Then ask: _"Which of my Flagsmith experiments are ready to close?"_ The server reads `.env` from this
+repo (env vars set by the client win), so no keys go into the client config. Cursor / VS Code: `--client cursor|vscode` prints their JSON.
+
+**Safety model: agents propose, only humans ship.** The server has four tools:
+`sunset_list_experiments`, `sunset_assess_experiment`, `sunset_get_plan` (read-only) and
+`sunset_propose_close`, which saves a plan and runs the codemod as an in-memory dry run (no Flagsmith
+write, no file, branch or PR). There is no ship/apply tool, the same choice Flagsmith made for its own
+MCP server. Every proposal ends with `sunset approve <planId>` (expires in 30 min), which a human runs
+in a terminal: it re-checks the data (refuses if the verdict changed), asks you to type the winner,
+then ships, verifies, cleans up and opens the PR. Experiment names, hypotheses and metric names are
+returned in fenced `data` blocks and the agent is told to treat them as data, not instructions.
 
 ## Configuration
 
@@ -52,8 +72,9 @@ npx sunset list
 | `sunset close <experiment> [--dry-run] [--offline] [--refresh] [--json] [--repo <path>] [--no-cleanup]` | Memo → plan → you approve → ship the winner in Flagsmith → verify → code cleanup PR |
 | `sunset clean <experiment> [--plan <id>] [--repo <path>] [--dry-run]` | Code only, from the approved plan: codemod → typecheck/tests/build → pull request |
 | `sunset finalize <experiment> [--plan <id>]` | After the PR is merged: no code reads the flag any more → archive it in Flagsmith |
-
-_Coming in later phases:_ `approve` (for plans proposed over MCP).
+| `sunset approve <planId> [--offline] [--json] [--repo <path>] [--no-cleanup]` | Executes a proposed plan (e.g. from an agent): re-check → you type the winner → ship → verify → cleanup PR |
+| `sunset plans [--json]` | Saved plans with their status (pending, approved, expired, stale) |
+| `sunset mcp install [--client claude-code\|cursor\|vscode]` | Prints how to register the MCP server (changes nothing) |
 
 ### `sunset assess`
 
