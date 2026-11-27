@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { BRAND } from '../brand.js';
 import { readAuditLog, type AuditEntry } from '../audit/audit.js';
 import type { CodemodInput } from '../codemod/types.js';
-import { PLAN_DIR, closePlanSchema, type ClosePlan } from '../plan/plan.js';
+import { PLAN_DIR, readPlans, type ClosePlan } from '../plan/plan.js';
 
 /**
  * Where the cleanup gets its winner: the approved close plan, never a new assessment (after a
@@ -29,18 +29,12 @@ export interface ApprovedPlan {
   audit: AuditEntry[];
 }
 
-function readPlans(cwd: string): ClosePlan[] {
-  const dir = resolve(cwd, PLAN_DIR);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
-    .flatMap((f) => {
-      const parsed = closePlanSchema.safeParse(JSON.parse(readFileSync(join(dir, f), 'utf8')));
-      return parsed.success ? [parsed.data] : [];
-    });
-}
-
-function approved(plan: ClosePlan, entries: AuditEntry[], cwd: string): ApprovedPlan | null {
+/** The plan's approval from the audit log (the last `approve` entry), else null. */
+export function approvalOf(
+  plan: ClosePlan,
+  entries: AuditEntry[],
+  cwd: string,
+): ApprovedPlan | null {
   const mine = entries.filter((e) => e.planId === plan.id);
   const approve = mine.filter((e) => e.action === 'approve').at(-1);
   if (!approve) return null;
@@ -81,7 +75,7 @@ export function findApprovedPlan(
       throw new CleanupError(
         `plan ${plan.id} is for experiment #${plan.experimentId}, not #${experimentId}`,
       );
-    const a = approved(plan, entries, cwd);
+    const a = approvalOf(plan, entries, cwd);
     if (!a)
       throw new CleanupError(
         `plan ${plan.id} was never approved (no approve entry in the audit log)`,
@@ -89,7 +83,7 @@ export function findApprovedPlan(
     return a;
   }
   const all = plans
-    .map((p) => approved(p, entries, cwd))
+    .map((p) => approvalOf(p, entries, cwd))
     .filter((a): a is ApprovedPlan => a !== null)
     .sort((a, b) => a.approvedAt.localeCompare(b.approvedAt));
   return all.at(-1) ?? null;

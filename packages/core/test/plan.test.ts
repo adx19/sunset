@@ -86,7 +86,7 @@ const plan = (s: ExperimentSnapshot, before: FlagState = BEFORE) =>
     before,
     paths: PATHS,
     now: NOW,
-    id: 'sunset-test',
+    id: 'sunset-7e57',
   });
 
 describe('close plan: SHIP', () => {
@@ -171,7 +171,7 @@ describe('close plan: SHIP', () => {
   });
 
   it('id, createdAt and expiresAt (+30 min)', () => {
-    expect(p.id).toBe('sunset-test');
+    expect(p.id).toBe('sunset-7e57');
     expect(p.createdAt).toBe(NOW.toISOString());
     expect(Date.parse(p.expiresAt) - Date.parse(p.createdAt)).toBe(PLAN_TTL_MS);
     expect(isExpired(p, new Date(NOW.getTime() + PLAN_TTL_MS - 1))).toBe(false);
@@ -188,8 +188,8 @@ describe('close plan: SHIP', () => {
   it('saved to .<slug>/plans/<id>.json and loads back', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'plan-'));
     const path = savePlan(p, cwd);
-    expect(path).toBe(join(cwd, `.${BRAND.slug}`, 'plans', 'sunset-test.json'));
-    expect(loadPlan('sunset-test', cwd)).toEqual(p);
+    expect(path).toBe(join(cwd, `.${BRAND.slug}`, 'plans', 'sunset-7e57.json'));
+    expect(loadPlan('sunset-7e57', cwd)).toEqual(p);
   });
 
   it('already completed → no plan (no rescue), outline says why', () => {

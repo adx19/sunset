@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import pc from 'picocolors';
 import {
   BRAND,
@@ -15,11 +14,10 @@ import {
   openAuditLog,
   runCleanup,
   runFinalize,
+  targetRepo,
   timeSavedBox,
   type ApprovedPlan,
   type AuditLog,
-  type CleanupRecord,
-  type CodemodReport,
   type Experiment,
   type GitHubApi,
 } from '@sunset/core';
@@ -41,13 +39,6 @@ export interface CleanupCliDeps {
   /** null = no token (a live cleanup is refused before anything changes). */
   github: () => GitHubApi | null;
   audit?: (a: ApprovedPlan) => AuditLog;
-}
-
-/** `--repo`, else `targetRepo` in the project config, else `../<slug>-demo` (relative to cwd). */
-export function targetRepo(cwd: string, flag?: string): string {
-  if (flag) return resolve(cwd, flag);
-  const { config } = loadProjectConfig(cwd);
-  return resolve(cwd, config.targetRepo ?? `../${BRAND.slug}-demo`);
 }
 
 /**

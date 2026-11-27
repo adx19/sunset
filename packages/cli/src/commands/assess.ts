@@ -6,27 +6,22 @@ import {
   ConfigError,
   EXIT_ERROR,
   FlagsmithClient,
-  assess,
+  assessExperiment,
   assessmentSchema,
-  buildSnapshot,
+  cleanupStatus,
   exitCodeFor,
   loadConfig,
-  loadProjectConfig,
-  matchExperiments,
   findApprovedPlan,
   githubToken,
   loadCleanupRecord,
   octokitGitHub,
-  refreshResultsAndWait,
+  resolveExperiment,
+  type Assessed,
   type Experiment,
   type GitHubApi,
-  type ExperimentSnapshot,
-  type ProjectConfig,
   type RefreshOptions,
-  type Verdict,
 } from '@sunset/core';
 import { renderAssessment } from '../render/assess.js';
-import { cleanupStatus } from '../render/cleanup.js';
 
 export interface AssessOptions {
   json?: boolean;
@@ -61,41 +56,10 @@ export async function selectExperiment(choices: Experiment[]): Promise<Experimen
   return choices.find((e) => e.id === picked) ?? null;
 }
 
-export class UsageError extends Error {}
+export { UsageError, resolveExperiment, type Assessed } from '@sunset/core';
 
-export interface Assessed {
-  experiment: Experiment;
-  snapshot: ExperimentSnapshot;
-  snapshotPath: string | null;
-  verdict: Verdict;
-  config: ProjectConfig;
-  /** Refresh notes (rate-limited, timeout) to show next to the results. */
-  notes: string[];
-}
-
-/** Experiment by id, name or flag name (asks when ambiguous and interactive). */
-export async function resolveExperiment(
-  query: string,
-  opts: { json?: boolean },
-  deps: Pick<AssessDeps, 'client' | 'select'>,
-): Promise<Experiment> {
-  const all = await deps.client.listExperiments();
-  const matches = matchExperiments(all, query);
-  if (!matches.length)
-    throw new UsageError(
-      `No experiment matches "${query}". Known: ${all.map((e) => `${e.name} (flag ${e.feature.name}, id ${e.id})`).join(', ') || 'none'}`,
-    );
-  if (matches.length === 1) return matches[0]!;
-  const list = matches.map((e) => `${e.name} (flag ${e.feature.name}, id ${e.id})`).join(', ');
-  if (opts.json || !deps.select)
-    throw new UsageError(`"${query}" is ambiguous: ${list}. Pass the id.`);
-  const picked = await deps.select(matches);
-  if (!picked) throw new UsageError('Cancelled.');
-  return picked;
-}
-
-/** Shared by assess and close: resolve → (refresh) → snapshot (cached results) → verdict. */
-export async function resolveAndAssess(
+/** Shared by assess, close and approve: core `assessExperiment` with refresh progress on stderr. */
+export function resolveAndAssess(
   query: string,
   opts: AssessOptions,
   deps: AssessDeps,
@@ -106,36 +70,12 @@ export async function resolveAndAssess(
     ((s: string) =>
       process.stderr.write(`${s}
 `));
-  const { config } = loadProjectConfig(deps.cwd);
-  const exp: Experiment = resolved ?? (await resolveExperiment(query, opts, deps));
-
-  const notes: string[] = [];
-  if (opts.refresh) {
-    if (!opts.json) err(pc.dim('Asking Flagsmith to recompute results (up to 90 s)…'));
-    const r = await refreshResultsAndWait(deps.client, exp.id, deps.refresh);
-    const asOf = r.asOf ?? 'never';
-    if (r.status === 'rate-limited')
-      notes.push(
-        `Flagsmith says it is too soon to refresh${r.retryAfter !== undefined ? ` (retry in ${r.retryAfter} s)` : ''}; results as of ${asOf}`,
-      );
-    else if (r.status === 'timeout')
-      notes.push(`No new results within 90 s; results as of ${asOf}`);
-    else if (!opts.json) err(pc.dim(`Results refreshed (as of ${asOf}).`));
-  }
-
-  const { snapshot, path } = await buildSnapshot(deps.client, exp.id, {
-    primaryMetric: config.primaryMetric,
-    ...(deps.cwd !== undefined && { cwd: deps.cwd }),
-    ...(deps.now && { now: deps.now }),
-  });
-  return {
-    experiment: exp,
-    snapshot,
-    snapshotPath: path,
-    verdict: assess(snapshot, config),
-    config,
-    notes,
-  };
+  return assessExperiment(
+    query,
+    opts,
+    { ...deps, ...(!opts.json && { progress: (l: string) => err(pc.dim(l)) }) },
+    resolved,
+  );
 }
 
 /** User-facing message for an error; `known` = expected failure (no stack needed). */

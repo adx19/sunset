@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { BRAND } from '../brand.js';
@@ -43,6 +43,8 @@ export const closePlanSchema = z.object({
   experimentSegmentId: z.number().nullable(),
   createdAt: z.string(),
   expiresAt: z.string(),
+  /** Set by `approve` once a human typed the winner (also in the audit log). */
+  approval: z.object({ by: z.string(), at: z.string() }).nullable().default(null),
 });
 export type ClosePlan = z.infer<typeof closePlanSchema>;
 export type PlanVariant = z.infer<typeof planVariant>;
@@ -161,10 +163,35 @@ export function savePlan(plan: ClosePlan, cwd: string = process.cwd()): string {
   return path;
 }
 
+/** Plan ids are `<slug>-<4 hex>`: anything else never reaches the file system. */
+export const PLAN_ID_RE = new RegExp(`^${BRAND.slug}-[0-9a-f]{4}$`);
+
+/** The saved plan, or a PlanError (bad id / not found / unreadable). */
 export function loadPlan(id: string, cwd: string = process.cwd()): ClosePlan {
-  return closePlanSchema.parse(
-    JSON.parse(readFileSync(resolve(cwd, PLAN_DIR, `${id}.json`), 'utf8')),
-  );
+  if (!PLAN_ID_RE.test(id))
+    throw new PlanError(`"${id}" is not a plan id (expected ${BRAND.slug}-xxxx, 4 hex digits)`);
+  const path = resolve(cwd, PLAN_DIR, `${id}.json`);
+  if (!existsSync(path)) throw new PlanError(`no plan ${id} in ${PLAN_DIR}`);
+  const parsed = closePlanSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+  if (!parsed.success) throw new PlanError(`plan ${id} is not a valid plan file`);
+  return parsed.data;
+}
+
+/** Every readable plan in `.<slug>/plans/`, oldest first. */
+export function readPlans(cwd: string = process.cwd()): ClosePlan[] {
+  const dir = resolve(cwd, PLAN_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .flatMap((f) => {
+      try {
+        const parsed = closePlanSchema.safeParse(JSON.parse(readFileSync(join(dir, f), 'utf8')));
+        return parsed.success ? [parsed.data] : [];
+      } catch {
+        return [];
+      }
+    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export const isExpired = (plan: ClosePlan, now: Date = new Date()): boolean =>
