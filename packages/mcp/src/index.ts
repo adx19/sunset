@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -28,8 +29,21 @@ async function main(): Promise<void> {
   await server.connect(new StdioServerTransport());
 }
 
-const entry = process.argv[1] && resolve(process.argv[1]);
-if (entry && entry === fileURLToPath(import.meta.url)) {
+/** True when this file is the process entry, also via an npm bin symlink or a Windows .cmd shim. */
+export function isEntry(argv1: string | undefined, self: string): boolean {
+  if (!argv1) return false;
+  const real = (p: string): string => {
+    try {
+      return realpathSync(resolve(p));
+    } catch {
+      return resolve(p);
+    }
+  };
+  const norm = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
+  return norm(real(argv1)) === norm(real(self));
+}
+
+if (isEntry(process.argv[1], fileURLToPath(import.meta.url))) {
   main().catch((e: unknown) => {
     // stdout is the protocol channel: diagnostics go to stderr.
     process.stderr.write(`${(e as Error).message}\n`);

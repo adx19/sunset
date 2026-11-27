@@ -49,6 +49,10 @@ describe('rebrand', () => {
       bin: { dusk: './dist/index.js' },
       dependencies: { '@dusk/core': '0.1.0' },
     });
+    expect(JSON.parse(read('packages/mcp/package.json'))).toMatchObject({
+      name: '@dusk/mcp',
+      bin: { 'dusk-mcp': './dist/index.js' },
+    });
     expect(read('packages/cli/src/index.ts')).toContain("from '@dusk/core'");
     expect(read('packages/core/src/brand.ts')).toContain("name: 'Dusk'");
     expect(read('README.md')).toContain('# Dusk\n\n> Humans ship.');

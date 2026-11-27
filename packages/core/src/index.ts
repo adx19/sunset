@@ -25,3 +25,4 @@ export * from './verify/index.js';
 export * from './git/index.js';
 export * from './cleanup/index.js';
 export * from './proposal/proposal.js';
+export * from './mcp/install.js';

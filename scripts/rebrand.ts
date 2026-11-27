@@ -119,6 +119,7 @@ export function rebrand(root: string): string[] {
       if (pkg[field]) pkg[field] = renameDeps(pkg[field], oldSlug, slug);
     }
     if (name === 'cli') pkg.bin = { [brand.cli]: './dist/index.js' };
+    if (name === 'mcp') pkg.bin = { [`${slug}-mcp`]: './dist/index.js' };
     write(file, toJson(pkg));
 
     if (oldSlug !== slug) {

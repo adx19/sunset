@@ -8,6 +8,7 @@ import { cleanCommand, finalizeCommand } from './commands/clean.js';
 import { closeCommand } from './commands/close.js';
 import { initCommand } from './commands/init.js';
 import { listCommand } from './commands/list.js';
+import { mcpInstallCommand } from './commands/mcp.js';
 
 loadDotEnv();
 
@@ -98,6 +99,14 @@ program
   .argument('<experiment>', 'experiment id, name or flag name')
   .option('--plan <id>', 'approved plan to use (default: the latest approved plan)')
   .action(finalizeCommand);
+
+program
+  .command('mcp')
+  .description('MCP server for AI agents (propose-only)')
+  .command('install')
+  .description('Print how to register the MCP server in an AI client (changes nothing)')
+  .option('--client <name>', 'claude-code, cursor or vscode', 'claude-code')
+  .action(mcpInstallCommand);
 
 program
   .command('init')

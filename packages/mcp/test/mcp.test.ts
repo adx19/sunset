@@ -239,3 +239,21 @@ describe('propose makes zero writes', () => {
     60_000,
   );
 });
+
+describe('entry check', () => {
+  it('matches the module path through case differences on Windows and a symlinked bin', async () => {
+    const { isEntry } = await import('../src/index.js');
+    const self = join(tmpdir(), `entry-${process.pid}.js`);
+    writeFileSync(self, '');
+    expect(isEntry(self, self)).toBe(true);
+    expect(isEntry(undefined, self)).toBe(false);
+    expect(isEntry(join(tmpdir(), 'other.js'), self)).toBe(false);
+    if (process.platform === 'win32') expect(isEntry(self.toUpperCase(), self)).toBe(true);
+    else {
+      const { symlinkSync } = await import('node:fs');
+      const link = join(tmpdir(), `entry-link-${process.pid}.js`);
+      symlinkSync(self, link);
+      expect(isEntry(link, self)).toBe(true);
+    }
+  });
+});
