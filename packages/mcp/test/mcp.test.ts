@@ -97,7 +97,7 @@ describe('protocol (SDK in-memory client)', () => {
     expect(p.isError).toBe(false);
     const id = p.text.match(new RegExp(`Plan (${BRAND.slug}-[0-9a-f]{4}) saved`))![1]!;
     expect(p.text.trimEnd().split('\n').at(-1)).toBe(
-      `To ship, a human must run:  ${BRAND.cli} approve ${id}   (expires in 30 min)`,
+      `To ship, a human must run:  npx ${BRAND.cli} approve ${id}   (expires in 30 min)`,
     );
     expect(p.text).toMatch(/The experiment is NOT shipped/);
     expect(loadPlan(id, cwd).winner.slug).toBe('buy_now');

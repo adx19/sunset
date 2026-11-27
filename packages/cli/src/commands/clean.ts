@@ -1,6 +1,7 @@
 import pc from 'picocolors';
 import {
   BRAND,
+  cliRun,
   CleanupError,
   EXIT_ERROR,
   FlagsmithClient,
@@ -107,7 +108,7 @@ export async function cleanupApproved(
       out(c.green(c.bold(`✓ Pull request opened: ${r.pr.url}`)));
       out(c.dim(`  ${r.gate.steps.map(formatStep).join(' · ')} · ${secs} machine time`));
       out(
-        `Review and merge it (gate #2), then run: ${c.bold(`${BRAND.cli} finalize ${plan.flag.name}`)}`,
+        `Review and merge it (gate #2), then run: ${c.bold(cliRun(`finalize ${plan.flag.name}`))}`,
       );
       return 0;
   }
@@ -178,7 +179,7 @@ export async function runFinalizeCli(
     const record = loadCleanupRecord(approved.plan.id, cwd);
     if (!record)
       throw new CleanupError(
-        `No cleanup for plan ${approved.plan.id} yet: run ${BRAND.cli} clean ${approved.plan.flag.name} first.`,
+        `No cleanup for plan ${approved.plan.id} yet: run ${cliRun(`clean ${approved.plan.flag.name}`)} first.`,
       );
     const github = deps.github();
     if (!github)

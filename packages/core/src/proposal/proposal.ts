@@ -1,4 +1,5 @@
 import { BRAND } from '../brand.js';
+import { cliRun } from '../cli-run.js';
 import { readAuditLog } from '../audit/audit.js';
 import { approvalOf, codemodInputFromPlan, findApprovedPlan } from '../cleanup/source.js';
 import { targetRepo } from '../cleanup/status.js';
@@ -30,7 +31,7 @@ export class ApprovalRefusedError extends Error {
 }
 
 /** The one command that executes a plan. */
-export const approveCommand = (planId: string): string => `${BRAND.cli} approve ${planId}`;
+export const approveCommand = (planId: string): string => cliRun(`approve ${planId}`);
 
 const closable = (v: Verdict) => v.kind === 'SHIP' || v.kind === 'KEEP_CONTROL';
 const verdictLabel = (v: Verdict) =>
@@ -261,7 +262,7 @@ export async function recheckPlan(
     throw new ApprovalRefusedError(`plan ${plan.id} is already approved (${s.reason}).`);
   if (s.status === 'expired')
     throw new ApprovalRefusedError(
-      `plan ${plan.id} expired at ${plan.expiresAt}. Propose again (or run ${BRAND.cli} close).`,
+      `plan ${plan.id} expired at ${plan.expiresAt}. Propose again (or run ${cliRun('close')}).`,
     );
   if (s.status === 'stale') {
     const d = s.drift!;

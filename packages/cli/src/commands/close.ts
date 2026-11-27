@@ -2,6 +2,7 @@ import { relative, resolve } from 'node:path';
 import pc from 'picocolors';
 import {
   BRAND,
+  cliRun,
   EXIT_ERROR,
   FlagsmithClient,
   completedReport,
@@ -228,13 +229,13 @@ export function renderShipResult(
       c.dim(
         `  ${r.verify.random} new random identities + ${r.verify.known} simulated ones, evaluated with the server key`,
       ),
-      `${plan.experimentName} is completed and ${plan.flag.name} serves ${plan.winner.display} to everyone.`,
+      `${plan.experimentName === plan.flag.name ? 'The experiment' : `The experiment ${plan.experimentName}`} is completed and the flag ${plan.flag.name} now serves ${plan.winner.display} to everyone.`,
       c.dim(`Audit log: ${auditPath}`),
       ...(cleanupFollows
         ? []
         : [
             c.dim(
-              `Next: ${BRAND.cli} clean ${plan.flag.name} (keep ${plan.winner.display}, delete ${plan.losers.map((l) => l.display).join(', ')}, open a pull request).`,
+              `Next: ${cliRun(`clean ${plan.flag.name}`)} (keep ${plan.winner.display}, delete ${plan.losers.map((l) => l.display).join(', ')}, open a pull request).`,
             ),
           ]),
     ];

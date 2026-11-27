@@ -70,7 +70,7 @@ Comments are never rewritten. These still mention a removed variant and may be s
 
 ## After merge
 
-Run `sunset finalize checkout_button`: it checks that no code reads the flag any more, then archives `checkout_button` in Flagsmith.
+Run `npx sunset finalize checkout_button`: it checks that no code reads the flag any more, then archives `checkout_button` in Flagsmith.
 
 <details><summary>Full decision memo</summary>
 

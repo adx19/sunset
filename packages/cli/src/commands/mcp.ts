@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pc from 'picocolors';
-import { BRAND, MCP_CLIENTS, mcpInstall, type McpClient } from '@sunset/core';
+import { BRAND, cliRun, MCP_CLIENTS, mcpInstall, type McpClient } from '@sunset/core';
 
 /** packages/cli/dist/commands/mcp.js → the repo root. */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -37,7 +37,7 @@ export function mcpInstallCommand(opts: { client: string }): void {
   console.log(
     pc.dim(
       `The server reads ${resolve(REPO_ROOT, '.env')} itself (env vars set by the client win), so no keys go here.\n` +
-        `Its tools only read and propose. To ship, a human runs \`${BRAND.cli} approve <planId>\` in ${REPO_ROOT}.`,
+        `Its tools only read and propose. To ship, a human runs \`${cliRun('approve <planId>')}\` in ${REPO_ROOT}.`,
     ),
   );
 }

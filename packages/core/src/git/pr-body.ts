@@ -1,4 +1,5 @@
 import { BRAND } from '../brand.js';
+import { cliRun } from '../cli-run.js';
 import type { AuditEntry } from '../audit/audit.js';
 import type { ApprovedPlan } from '../cleanup/source.js';
 import type { CodemodReport } from '../codemod/types.js';
@@ -179,7 +180,7 @@ export function prBody(input: PrBodyInput): string {
   out.push(
     '## After merge',
     '',
-    `Run ${code(`${BRAND.cli} finalize ${p.flag.name}`)}: it checks that no code reads the flag any more, then archives ${code(p.flag.name)} in Flagsmith.`,
+    `Run ${code(cliRun(`finalize ${p.flag.name}`))}: it checks that no code reads the flag any more, then archives ${code(p.flag.name)} in Flagsmith.`,
     '',
   );
 

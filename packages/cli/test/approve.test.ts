@@ -68,9 +68,11 @@ describe('approve <planId>', () => {
     expect(r.asked).toHaveLength(1);
     expect(r.text).toMatch(/Approved by /);
     expect(r.text).toMatch(/identities now get buy_now/);
+    expect(r.text).toMatch(/The experiment is completed and the flag checkout_button now serves /);
+    expect(r.text).not.toMatch(/checkout_button is completed and checkout_button/);
     // No GitHub in this test → the code steps are "later", under approve's own name (not close's).
     expect(r.text).toMatch(/What sunset approve does/);
-    expect(r.text).toMatch(/not run now: `sunset clean checkout_button`/);
+    expect(r.text).toMatch(/not run now: `npx sunset clean checkout_button`/);
     expect(r.text).not.toMatch(/sunset close does/);
     expect(s.fs.writes().map((w) => w.method)).toEqual(['PATCH', 'POST', 'PATCH']);
     const plan = loadPlan(s.id, s.cwd);

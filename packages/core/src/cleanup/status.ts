@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { BRAND } from '../brand.js';
+import { cliRun } from '../cli-run.js';
 import type { GitHubApi } from '../git/github.js';
 import { loadProjectConfig } from '../verdict/config.js';
 import type { CleanupRecord } from './source.js';
@@ -29,7 +30,7 @@ export async function cleanupStatus(
         record.pr.number,
       );
       if (pr.merged)
-        return `PR #${record.pr.number} merged; next: ${BRAND.cli} finalize ${record.flag.name}`;
+        return `PR #${record.pr.number} merged; next: ${cliRun(`finalize ${record.flag.name}`)}`;
       return `PR #${record.pr.number} ${pr.state === 'open' ? 'open' : 'closed without merge'}: ${pr.url}`;
     } catch {
       // offline / no access: fall back to what we recorded

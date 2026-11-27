@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline';
 import pc from 'picocolors';
-import { BRAND, flagScopes, type ClosePlan, type Memo, type PlanStep } from '@sunset/core';
+import { BRAND, cliRun, flagScopes, type ClosePlan, type Memo, type PlanStep } from '@sunset/core';
 import { WIDTH, wrap } from './render/assess.js';
 
 type Colors = ReturnType<typeof pc.createColors>;
@@ -103,7 +103,7 @@ export function renderSteps(
     ...(later.length
       ? [
           c.dim(
-            `Later (code cleanup + pull request; not run now: \`${BRAND.cli} clean ${plan.flag.name}\`)`,
+            `Later (code cleanup + pull request; not run now: \`${cliRun(`clean ${plan.flag.name}`)}\`)`,
           ),
           ...later.flatMap((s) => step(s, true)),
         ]

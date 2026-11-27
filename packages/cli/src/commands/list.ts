@@ -1,6 +1,6 @@
 import pc from 'picocolors';
 import {
-  BRAND,
+  cliRun,
   ConfigError,
   FlagsmithClient,
   listExperimentRows,
@@ -67,7 +67,7 @@ export async function listCommand(opts: { json?: boolean }): Promise<void> {
       if (r.resultsError) console.error(pc.yellow(`! ${r.name}: ${r.resultsError}`));
   } catch (e) {
     const msg =
-      e instanceof ConfigError ? `${e.message}\nRun: ${BRAND.cli} doctor` : (e as Error).message;
+      e instanceof ConfigError ? `${e.message}\nRun: ${cliRun('doctor')}` : (e as Error).message;
     if (opts.json) process.stdout.write(JSON.stringify({ error: msg }) + '\n');
     else console.error(pc.red(msg));
     process.exitCode = 1;

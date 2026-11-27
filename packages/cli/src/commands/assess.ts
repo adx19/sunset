@@ -3,6 +3,7 @@ import { relative } from 'node:path';
 import pc from 'picocolors';
 import {
   BRAND,
+  cliRun,
   ConfigError,
   EXIT_ERROR,
   FlagsmithClient,
@@ -83,7 +84,7 @@ export function errorMessage(e: unknown): string {
   let msg = e instanceof Error ? e.message : String(e);
   if (e instanceof ConfigError)
     msg += `
-Run: ${BRAND.cli} doctor`;
+Run: ${cliRun('doctor')}`;
   return msg;
 }
 
@@ -203,7 +204,7 @@ export async function assessCommand(query: string, opts: AssessOptions): Promise
   try {
     client = FlagsmithClient.fromConfig(loadConfig());
   } catch (e) {
-    const msg = `${(e as Error).message}\nRun: ${BRAND.cli} doctor`;
+    const msg = `${(e as Error).message}\nRun: ${cliRun('doctor')}`;
     if (opts.json) process.stdout.write(`${JSON.stringify({ error: msg })}\n`);
     else console.error(pc.red(msg));
     process.exitCode = EXIT_ERROR;
