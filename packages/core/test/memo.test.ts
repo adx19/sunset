@@ -331,10 +331,15 @@ describe('LLM settings', () => {
       timeoutMs: 120_000,
     });
   });
+  it('Ollama defaults to a 120 s timeout (CPU-bound), Groq keeps 20 s', () => {
+    expect(resolveLlmSettings({}, { offline: true }).timeoutMs).toBe(120_000);
+    expect(resolveLlmSettings({ GROQ_API_KEY: 'k', LLM_TIMEOUT_MS: 5_000 }).timeoutMs).toBe(5_000);
+  });
   it('LLM_BASE_URL pointing at Ollama works without a key', () => {
     expect(resolveLlmSettings({ LLM_BASE_URL: 'http://localhost:11434/v1/' })).toMatchObject({
       provider: 'ollama',
       model: OLLAMA_DEFAULT_MODEL,
+      timeoutMs: 120_000,
     });
   });
 });

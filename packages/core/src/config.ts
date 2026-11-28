@@ -17,7 +17,7 @@ export const ENV_HINTS = {
     'OpenAI-compatible base URL, e.g. https://api.groq.com/openai/v1 or http://localhost:11434/v1',
   LLM_MODEL: 'Model id served by LLM_BASE_URL (optional; a default is used)',
   LLM_TIMEOUT_MS:
-    'LLM request timeout in ms (optional, default 20000; raise it for a slow local Ollama)',
+    'LLM request timeout in ms (optional, default 20000; 120000 for Ollama / --offline)',
   VERIFY_IDENTITIES_FILE:
     'JSON {"identities": [...]} written by the demo traffic simulator (optional; default ../<slug>-demo/traffic/.identities.json)',
   GITHUB_TOKEN:

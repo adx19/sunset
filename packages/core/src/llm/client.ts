@@ -12,6 +12,8 @@ export const OLLAMA_BASE_URL = 'http://localhost:11434/v1';
 export const OLLAMA_DEFAULT_MODEL = 'qwen2.5-coder:7b';
 
 export const LLM_TIMEOUT_MS = 20_000;
+/** A local Ollama on CPU needs ~35 s for a memo (qwen2.5-coder:7b), so Ollama gets a longer default. */
+export const OLLAMA_TIMEOUT_MS = 120_000;
 export const LLM_RETRIES = 1;
 export const LLM_TEMPERATURE = 0.2;
 
@@ -50,14 +52,13 @@ type LlmEnv = Partial<
  * Groq without GROQ_API_KEY → LlmUnavailableError (the caller uses the template memo).
  */
 export function resolveLlmSettings(env: LlmEnv, opts: { offline?: boolean } = {}): LlmSettings {
-  const timeoutMs = env.LLM_TIMEOUT_MS ?? LLM_TIMEOUT_MS;
   if (opts.offline)
     return {
       provider: 'ollama',
       baseURL: OLLAMA_BASE_URL,
       model: OLLAMA_DEFAULT_MODEL,
       apiKey: 'ollama',
-      timeoutMs,
+      timeoutMs: env.LLM_TIMEOUT_MS ?? OLLAMA_TIMEOUT_MS,
     };
   const baseURL = (env.LLM_BASE_URL ?? GROQ_BASE_URL).replace(/\/+$/, '');
   const isGroq = baseURL === GROQ_BASE_URL;
@@ -69,11 +70,11 @@ export function resolveLlmSettings(env: LlmEnv, opts: { offline?: boolean } = {}
     baseURL,
     model: env.LLM_MODEL ?? (isOllama ? OLLAMA_DEFAULT_MODEL : GROQ_DEFAULT_MODEL),
     apiKey: env.GROQ_API_KEY ?? 'none',
-    timeoutMs,
+    timeoutMs: env.LLM_TIMEOUT_MS ?? (isOllama ? OLLAMA_TIMEOUT_MS : LLM_TIMEOUT_MS),
   };
 }
 
-/** 20 s timeout (LLM_TIMEOUT_MS), 1 retry, temperature 0.2. */
+/** 20 s timeout (120 s for Ollama; LLM_TIMEOUT_MS overrides), 1 retry, temperature 0.2. */
 export function createLlmClient(s: LlmSettings): LlmClient {
   const sdk = new OpenAI({
     baseURL: s.baseURL,

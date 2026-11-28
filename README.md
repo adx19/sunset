@@ -9,8 +9,7 @@ the losing code, with a human approving every change.**
 
 Built for Toggle Wars (Flagsmith Experimentation Hackathon), Track 02.
 
-<!-- DEMO: replace with the recorded GIF (≤ 15 s) and the video link before submission -->
-> 🎬 Demo GIF (≤ 15 s) and video: _coming with the submission_.
+> 🎬 **Demo video:** https://youtu.be/j_DJq4f6U_k
 
 ## The problem
 
@@ -154,7 +153,10 @@ npx sunset close checkout_button --no-cleanup           # ship + verify, no code
 npx sunset clean checkout_button --dry-run              # then: codemod preview of the approved plan, no branch/PR
 ```
 
-`--offline` uses a local Ollama (`qwen2.5-coder:7b`) for the memo instead of Groq.
+`--offline` uses a local Ollama (`qwen2.5-coder:7b`, 120 s timeout) for the memo instead of Groq. Its prose is
+validated like Groq's; if it is rejected or too slow, the template memo is used and the flow goes on. Flagsmith is
+local, so with no network at all `close --offline --no-cleanup` ships and verifies; run `npx sunset clean <flag>`
+once GitHub is reachable.
 
 ## Commands and exit codes
 
@@ -279,7 +281,7 @@ Limitations:
 | `FLAGSMITH_SERVER_KEY` | Development → SDK Keys → server-side key |
 | `FLAGSMITH_PROJECT_ID` | `/project/<id>/…` in the UI URL |
 | `GROQ_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | optional, memo LLM (Groq by default) |
-| `LLM_TIMEOUT_MS` | optional, default 20000; a CPU-bound Ollama may need 120000 |
+| `LLM_TIMEOUT_MS` | optional, default 20000 (120000 for Ollama / `--offline`) |
 | `VERIFY_IDENTITIES_FILE` | optional, default `../sunset-demo/traffic/.identities.json` |
 | `GITHUB_TOKEN` | optional, else `gh auth token` |
 
