@@ -3,6 +3,7 @@ import pc from 'picocolors';
 import {
   ApprovalRefusedError,
   EXIT_ERROR,
+  cliRun,
   PLAN_DIR,
   PlanError,
   openAuditLog,
@@ -29,7 +30,7 @@ import {
   renderSteps,
   type Ask,
 } from '../approve.js';
-import { WIDTH } from '../render/assess.js';
+import { WIDTH, wrap } from '../render/assess.js';
 import { errorMessage, resolveAndAssess, type AssessDeps, type Assessed } from './assess.js';
 import { cleanupApproved } from './clean.js';
 import { liveApproveDeps, renderShipResult } from './close.js';
@@ -154,7 +155,15 @@ export async function runApprove(
       memoPath = saveMemo(memo, plan.experimentId, now, cwd);
       json.memo = { path: rel(memoPath), source: memo.source, prose: memo.prose };
       if (memo.source.kind === 'template')
-        say(c.dim(`memo: template prose (${memo.source.fallbackReason ?? 'no LLM'})`));
+        say(
+          c.dim(
+            wrap(
+              `memo: template prose (${memo.source.fallbackReason ?? 'no LLM'})`,
+              WIDTH,
+              '  ',
+            ).join('\n'),
+          ),
+        );
       say(line(c));
       say(renderCompactMemo(memo, c).join('\n'));
       say(c.dim(`Full memo: ${rel(memoPath)}`));
@@ -234,13 +243,24 @@ export async function runApprove(
 
     // 6. Code: codemod → verify gate → pull request (human gate #2 = merge).
     say(line(c));
-    return finish(
-      await cleanupApproved(
-        findApprovedPlan(plan.experimentId, { cwd, planId: plan.id })!,
-        { ...(opts.repo && { repo: opts.repo }) },
-        { cwd, out: say, c, github: deps.github! },
-      ),
-    );
+    try {
+      return finish(
+        await cleanupApproved(
+          findApprovedPlan(plan.experimentId, { cwd, planId: plan.id })!,
+          { ...(opts.repo && { repo: opts.repo }) },
+          { cwd, out: say, c, github: deps.github! },
+        ),
+      );
+    } catch (e) {
+      // The ship is done and audited; only the code half failed, and it can be retried on its own.
+      const msg = errorMessage(e);
+      err(c.red(msg));
+      err(
+        `The Flagsmith part is done. Fix that, then run: ${c.bold(cliRun(`clean ${plan.flag.name}`))}`,
+      );
+      json.error = msg;
+      return finish(EXIT_ERROR);
+    }
   } catch (e) {
     const msg = errorMessage(e);
     const refused = e instanceof ApprovalRefusedError || e instanceof PlanError;

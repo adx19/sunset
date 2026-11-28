@@ -82,6 +82,36 @@ describe('approve <planId>', () => {
     expect(log[0]!.ts).toBe(plan.approval!.at);
   });
 
+  it('ship ok but the code half fails → exit 1 with a `clean` retry hint (the ship is kept)', async () => {
+    const s = await setup();
+    const out: string[] = [];
+    const code = await runApprove(
+      s.id,
+      { cleanup: true, repo: s.cwd }, // not a git repo → the cleanup's precondition check throws
+      {
+        client: s.fs.client,
+        cwd: s.cwd,
+        now: new Date(NOW.getTime() + 5 * 60_000),
+        out: (x) => out.push(x),
+        err: (x) => out.push(x),
+        llm: null,
+        llmUnavailable: 'no LLM in tests',
+        ask: async () => 'buy_now',
+        makeEvaluator: () => evaluator,
+        knownIdentities: () => [],
+        secrets: [ADMIN_KEY, ENV_KEY],
+        github: () => null,
+      },
+    );
+    const text = out.join('\n');
+    expect(code).toBe(1);
+    expect(text).toMatch(/identities now get buy_now/);
+    expect(text).toMatch(
+      /The Flagsmith part is done\. Fix that, then run: npx sunset clean checkout_button/,
+    );
+    expect(s.fs.writes().map((w) => w.method)).toEqual(['PATCH', 'POST', 'PATCH']);
+  });
+
   it('already approved → refused, nothing written the second time', async () => {
     const s = await setup();
     await approve(s);

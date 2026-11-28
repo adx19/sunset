@@ -63,7 +63,7 @@ export async function checkRepo(
   if (opts.defaultBranch && opts.fetch !== false) {
     await git.fetch('origin', opts.defaultBranch).catch(() => {
       throw new GitPreconditionError(
-        `could not fetch ${opts.defaultBranch} from origin; push it first: git push -u origin ${opts.defaultBranch}`,
+        `could not fetch ${opts.defaultBranch} from origin (no network or no access?); if it was never pushed: git push -u origin ${opts.defaultBranch}`,
       );
     });
     const [local, remote] = await Promise.all([
