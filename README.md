@@ -294,6 +294,8 @@ npm run typecheck   # also scripts/
 npm run rebrand     # brand.json → everywhere
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
