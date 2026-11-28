@@ -1,3 +1,4 @@
+import { cliRun } from '../cli-run.js';
 import type { z } from 'zod';
 import type { Config } from '../config.js';
 import {
@@ -161,9 +162,13 @@ export class FlagsmithClient {
           await this.sleep(delay);
           continue;
         }
-        throw new Error(`Flagsmith ${method} ${shown} failed: ${(err as Error).message}`, {
-          cause: err,
-        });
+        throw new Error(
+          `Flagsmith ${method} ${shown} failed: ${(err as Error).message}\n` +
+            `  Is Flagsmith running? Check FLAGSMITH_API_URL (${cliRun('doctor')}).`,
+          {
+            cause: err,
+          },
+        );
       }
 
       const retryable = res.status >= 500 || (res.status === 429 && opts.retry429 !== false);

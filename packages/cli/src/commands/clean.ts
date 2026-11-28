@@ -1,3 +1,4 @@
+import { relative } from 'node:path';
 import pc from 'picocolors';
 import {
   BRAND,
@@ -22,6 +23,7 @@ import {
   type Experiment,
   type GitHubApi,
 } from '@sunset/core';
+import { WIDTH, wrap } from '../render/assess.js';
 import { renderReport } from '../render/cleanup.js';
 import { errorMessage, resolveExperiment, selectExperiment, type AssessDeps } from './assess.js';
 
@@ -55,9 +57,15 @@ export async function cleanupApproved(
   const plan = approved.plan;
   const repoPath = targetRepo(cwd, opts.repo);
   const { config } = loadProjectConfig(cwd);
+  // Relative repo path (`../sunset-demo`), wrapped: an absolute Windows path alone overflows 120 cols.
+  const shownRepo = relative(cwd, repoPath) || '.';
   out(
     c.bold(
-      `Code cleanup: keep ${plan.winner.display}, remove ${plan.losers.map((l) => l.display).join(', ')} · plan ${plan.id} · ${repoPath}`,
+      wrap(
+        `Code cleanup: keep ${plan.winner.display}, remove ${plan.losers.map((l) => l.display).join(', ')} · plan ${plan.id} · ${shownRepo}`,
+        WIDTH,
+        '  ',
+      ).join('\n'),
     ),
   );
   const github = opts.dryRun ? null : deps.github();
@@ -119,7 +127,9 @@ export function approvedOrRefuse(exp: Experiment, cwd: string, planId?: string):
   const a = findApprovedPlan(exp.id, { cwd, ...(planId && { planId }) });
   if (!a)
     throw new CleanupError(
-      `No approved ${BRAND.name} plan for ${exp.name} (experiment #${exp.id}). The cleanup only uses the winner a human approved in \`${BRAND.cli} close\`; it never re-assesses a ${exp.status} experiment. Nothing was changed.`,
+      `No approved ${BRAND.name} plan for ${exp.name} (experiment #${exp.id}).
+  The cleanup only uses the winner a human approved in \`${BRAND.cli} close\`; it never re-assesses a ${exp.status} experiment.
+  Nothing was changed.`,
     );
   return a;
 }

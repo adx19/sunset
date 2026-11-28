@@ -34,7 +34,7 @@ describe('config', () => {
       loadConfig(env);
     } catch (e) {
       expect((e as Error).message).toMatch(
-        /FLAGSMITH_ADMIN_API_KEY is missing\. Get it: .*admin key/,
+        /FLAGSMITH_ADMIN_API_KEY is missing\.\n {4}Get it: .*admin key/,
       );
     }
   });

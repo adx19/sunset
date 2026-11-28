@@ -58,7 +58,7 @@ export class ConfigError extends Error {
   constructor(readonly problems: ConfigProblem[]) {
     super(
       'Invalid configuration (.env):\n' +
-        problems.map((p) => `  - ${p.variable} ${p.message}. Get it: ${p.hint}`).join('\n'),
+        problems.map((p) => `  - ${p.variable} ${p.message}.\n    Get it: ${p.hint}`).join('\n'),
     );
     this.name = 'ConfigError';
   }

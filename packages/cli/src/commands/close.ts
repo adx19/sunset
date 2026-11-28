@@ -151,7 +151,15 @@ export async function runClose(
     const memoPath = saveMemo(memo, snapshot.experiment.id, now, cwd);
     json.memo = { path: rel(memoPath), source: memo.source, prose: memo.prose };
     if (memo.source.kind === 'template')
-      say(c.dim(`memo: template prose (${memo.source.fallbackReason ?? 'no LLM'})`));
+      say(
+        c.dim(
+          wrap(
+            `memo: template prose (${memo.source.fallbackReason ?? 'no LLM'})`,
+            WIDTH,
+            '  ',
+          ).join('\n'),
+        ),
+      );
     say(line(c));
     say(renderCompactMemo(memo, c).join('\n'));
     say(c.dim(`Full memo: ${rel(memoPath)}`));
